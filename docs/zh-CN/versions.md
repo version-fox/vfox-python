@@ -58,7 +58,8 @@ Linux 和 macOS 不从 python.org 取版本列表。插件先向 GitHub API 询�
 最新 release 的 tag，再读取该 tag 下 `plugins/python-build/share/python-build`
 里的文件；每个文件就是一个版本名，整个目录都会列出。设置了 `GITHUB_TOKEN` 或
 `GH_TOKEN` 时，两个请求都会带上它，以提高 GitHub 的匿名访问限额；GitHub 返回
-403 时不会重试，429 会像其他索引请求一样重试；两种情况下错误信息都会写明这两个变量。CPython
+403 时不会重试，429 会像其他索引请求一样重试；两种情况下错误信息都会写明这两个变量。
+如果 GitHub 以 401 拒绝了令牌（例如令牌已过期），插件会打印警告，并在不带令牌的情况下重新读取列表。CPython
 用这个 tag 里的 `python-build` 构建；GraalPy 从 Oracle 的发布压缩包下载并解压。
 这个列表和 `pyenv install --list` 显示的一样，所以也包含 GraalPy、PyPy、Conda
 等非 CPython 发行版。插件只文档化和测试 CPython 与 GraalPy；其他条目取决于

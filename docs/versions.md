@@ -73,7 +73,9 @@ asks the GitHub API for the tag of the latest pyenv release, then for the files 
 the whole directory is listed. `GITHUB_TOKEN` or `GH_TOKEN`, when set, is sent with
 both requests, which raises GitHub's anonymous rate limit; a 403 from GitHub is
 not retried, a 429 is retried like any index request, and after either the error
-names both variables. CPython is built with
+names both variables. A token GitHub rejects with 401, such as an expired one,
+does not take the list away: the plugin prints a warning and reads the list
+again without it. CPython is built with
 `python-build` from that tag; GraalPy is downloaded
 from Oracle's release archives and unpacked. This is the same list `pyenv
 install --list` shows, so it includes non-CPython distributions such as

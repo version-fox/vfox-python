@@ -1949,13 +1949,18 @@ end
 
 --- The names pyenv can build: the files of plugins/python-build/share/python-build at
 --- the latest pyenv release. The tag is kept for the source build, which clones pyenv
---- at it. Either request is retried like any index and then raises.
+--- at it. Either request is retried like any index and then raises. The list is public,
+--- so when GitHub answers 401 to a request with a token, such as an expired one or one
+--- meant for GitHub Enterprise, both requests are sent again without it.
 local function getPyenvVersions()
     local headers = gitHubApiHeaders()
-    local release, reason, attempts = readIndex("pyenv index", {
-        url = PYENV_LATEST_RELEASE_URL,
-        headers = headers,
-    }, isPyenvRelease)
+    local request = { url = PYENV_LATEST_RELEASE_URL, headers = headers }
+    local release, reason, attempts = readIndex("pyenv index", request, isPyenvRelease)
+    if release == nil and headers["Authorization"] ~= nil and string.find(reason or "", "Status: 401", 1, true) then
+        print("Warning: GitHub rejected GITHUB_TOKEN or GH_TOKEN. Reading the pyenv list without it.")
+        headers["Authorization"] = nil
+        release, reason, attempts = readIndex("pyenv index", request, isPyenvRelease)
+    end
     if release == nil then
         error("parsing release info failed" .. attemptsNote(attempts) .. ". " .. reason .. gitHubRateLimitNote(reason))
     end
