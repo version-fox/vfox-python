@@ -39,8 +39,13 @@ vfox install python@3.12
 
 在默认模式下，如果索引在该平台上没有这个版本的包（比如索引不覆盖某个架构），安装会改为源码构建，并打印一行说明。在 Linux 上，如果无法识别 libc，默认模式同样从源码构建；要使用 uv-build，请设置 `VFOX_PYTHON_UV_LIBC`。
 
-插件向 `https://vault.vfox.dev/python/uv-build` 询问当前平台、架构和 libc 的
-构建，然后把包地址和 SHA-256 交给 vfox。vfox 下载、校验、解压，再调用
+插件从
+`https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json`
+读取 python-build-standalone 的最新 release，再读取该 release 的 `SHA256SUMS`
+（GitHub 上的 release 下载文件）。这两个请求都不经过 GitHub API。`SHA256SUMS`
+里的包名给出每个构建的版本、平台、架构和 libc；插件只保留当前机器的构建，架构
+必须完全一致，所以 `x86_64` 上不会选中 `x86_64_v2`、`v3` 或 `v4` 的构建。插件把
+包地址和 `SHA256SUMS` 里的 SHA-256 交给 vfox。vfox 下载、校验、解压，再调用
 `PostInstall`：
 
 - Unix 上，如果 `bin` 里脚本的 shebang 指向临时构建目录，会被修正。
@@ -60,17 +65,19 @@ vfox install python@3.12
 4. 其他非调试包
 5. 其他扩展名受支持的包
 
-`freethreaded` 构建会变成带 `t` 的版本；索引给了 `display_version` 时以它为准。
+`freethreaded` 构建会变成带 `t` 的版本，版本取自包名：
+`cpython-3.13.18+20261208-...-freethreaded-install_only_stripped.tar.gz` 的版本是 `3.13.18t`。
 包地址必须是 HTTPS；没有可用 SHA-256 的构建会直接安装失败，而不是不校验就下载。
 
 ### 平台与 libc
 
-请求里带着 `os`、`arch`，Linux 上还有 `libc`：
+构建按操作系统、架构以及（Linux 上）包名里的 libc 匹配。macOS 和 Windows 的包名不带 libc，
+所以在这两个系统上 `VFOX_PYTHON_UV_LIBC` 会被忽略：
 
 | 变量 | 作用 |
 | --- | --- |
 | `VFOX_PYTHON_USE_UV_BUILD` | 未设置：索引列出该 CPython 版本时用 uv-build，否则源码构建。`0`、`false`、`no` 或 `off`：源码构建。`1`、`true`、`yes` 或 `on`：只用 uv-build |
-| `VFOX_PYTHON_UV_LIBC` | `gnu` 或 `musl`，覆盖 Linux 的识别结果 |
+| `VFOX_PYTHON_UV_LIBC` | `gnu` 或 `musl`，覆盖 Linux 的识别结果；在 macOS 和 Windows 上忽略 |
 | `VFOX_PYTHON_UV_BUILD_MIRROR` | 让预编译包走镜像下载 |
 
 Linux 上先运行 `ldd --version`，再找 musl 的加载器，最后问

@@ -21,30 +21,22 @@
 local test = require("vfox.test")
 local json = require("json")
 
-local UV_INDEX = "https://vault.vfox.dev/python/uv-build?"
 local PYENV_INDEX = "https://vault.vfox.dev/python/pyenv"
 local SHA = string.rep("a", 64)
+local PREFIX = "https://github.com/astral-sh/python-build-standalone/releases/download/20260101"
+local SHA256SUMS = PREFIX .. "/SHA256SUMS"
 
--- The uv-build index for linux/x86_64/gnu, with one CPython release.
-local UV_BODY = json.encode({
-    items = {
-        {
-            implementation = "cpython",
-            version = "3.12.16",
-            variant = "default",
-            filename = "cpython-3.12.16+20260101-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
-            url = "https://github.com/astral-sh/python-build-standalone/releases/download/20260101/"
-                .. "cpython-3.12.16+20260101-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
-            asset = { sha256 = SHA },
-        },
-    },
-})
+-- The uv-build release, and its SHA256SUMS with one CPython build for linux/x86_64/gnu.
+local UV_BODY = json.encode({ version = 1, tag = "20260101", asset_url_prefix = PREFIX })
+local SUMS_BODY = SHA .. "  cpython-3.12.16+20260101-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz\n"
 
 local PYENV_BODY = json.encode({ tagName = "v2.6.0", versions = { "3.12.16" } })
 
 -- Each request takes the next step, and the last step repeats. A step is { error = ... }
 -- for a transport error, or { status = N, body = ..., headers = ... } for a response.
-local state = { steps = {}, urls = {} }
+-- The steps are for the index: the release or the pyenv list. SHA256SUMS takes its own
+-- steps, sumsSteps, and answers with the checksums when it has none.
+local state = { steps = {}, urls = {}, sumsSteps = nil, sumsUrls = {} }
 local pauses = {}
 local env = {}
 
@@ -53,8 +45,17 @@ local plugin = test.load({
     arch = "amd64",
     env = {},
     http = function(request)
-        table.insert(state.urls, request.url)
-        local step = state.steps[math.min(#state.urls, #state.steps)]
+        local step
+        if request.url == SHA256SUMS then
+            table.insert(state.sumsUrls, request.url)
+            if state.sumsSteps == nil then
+                return { status_code = 200, body = SUMS_BODY }
+            end
+            step = state.sumsSteps[math.min(#state.sumsUrls, #state.sumsSteps)]
+        else
+            table.insert(state.urls, request.url)
+            step = state.steps[math.min(#state.urls, #state.steps)]
+        end
         if step.error ~= nil then
             return nil, step.error
         end
@@ -77,6 +78,7 @@ end
 --- error, the number of requests sent, and the pauses taken, as "1,2".
 local function run(steps, fn)
     state.urls = {}
+    state.sumsUrls = {}
     state.steps = steps
     pauses = {}
     local ok, result = pcall(fn)
@@ -173,6 +175,29 @@ ok, result, sent, paused = run({ { status = 200, body = "not json" } }, availabl
 fails(ok, result, "the body is not the expected index")
 fails(ok, result, "after 3 attempts")
 assert(sent == 3 and paused == "1,2", "sent " .. sent .. ", paused " .. paused)
+
+-- SHA256SUMS is retried in the same way once the release is read.
+local SUMS_OK = { status = 200, body = SUMS_BODY }
+state.sumsSteps = { { status = 503 }, SUMS_OK }
+ok, result, sent, paused = run({ OK }, available)
+assert(ok and result[1].version == "3.12.16", tostring(result))
+assert(sent == 1 and #state.sumsUrls == 2 and paused == "1", "sums " .. #state.sumsUrls .. ", paused " .. paused)
+
+-- A page that is not a list of checksums is sent again too.
+state.sumsSteps = { { status = 200, body = "<html>captive portal</html>" }, SUMS_OK }
+ok, result, sent, paused = run({ OK }, available)
+assert(ok and result[1].version == "3.12.16", tostring(result))
+assert(#state.sumsUrls == 2 and paused == "1", "sums " .. #state.sumsUrls .. ", paused " .. paused)
+
+-- When SHA256SUMS cannot be read, the install fails after three attempts. It does not
+-- fall back to a source build, and does not install without a checksum.
+state.sumsSteps = { { status = 503 } }
+ok, result, sent, paused = run({ OK }, function()
+    return plugin:PreInstall({ version = "3.12.16" })
+end)
+fails(ok, result, "SHA256SUMS failed after 3 attempts")
+assert(#state.sumsUrls == 3 and paused == "1,2", "sums " .. #state.sumsUrls .. ", paused " .. paused)
+state.sumsSteps = nil
 
 -- The pyenv index is retried in the same way, in the source-build mode.
 env = PYENV_ENV

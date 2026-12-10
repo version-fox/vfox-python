@@ -2,6 +2,18 @@
 
 [中文](zh-CN/changes.md) | [English](changes.md)
 
+## Unreleased
+
+- uv-build no longer goes through `vault.vfox.dev`. The plugin reads the latest
+  python-build-standalone release from its `latest-release.json` and the builds and
+  their SHA-256 from the release's `SHA256SUMS`, both on GitHub and neither through
+  the GitHub API. The architecture is matched exactly, as before, so `x86_64` never
+  takes an `x86_64_v2`, `v3` or `v4` build. With `VFOX_PYTHON_UV_BUILD_MIRROR` set,
+  the archives still come from the mirror, but both files come from GitHub, so a
+  mirror that serves other bytes still fails the checksum. If either file cannot
+  be read, the request is retried like an index and the install then fails. See
+  [Mirror](mirror.md).
+
 ## 0.6.4
 
 - Index requests to the uv-build and pyenv indexes are sent again on a network error,

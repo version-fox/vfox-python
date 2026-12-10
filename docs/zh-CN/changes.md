@@ -2,6 +2,10 @@
 
 [中文](changes.md) | [English](../changes.md)
 
+## 未发布
+
+- uv-build 不再经过 `vault.vfox.dev`。插件从 python-build-standalone 的 `latest-release.json` 读取最新 release，再从该 release 的 `SHA256SUMS` 读取构建和它们的 SHA-256；两个文件都在 GitHub 上，都不经过 GitHub API。架构仍然完全匹配，所以 `x86_64` 不会选中 `x86_64_v2`、`v3` 或 `v4` 的构建。设置了 `VFOX_PYTHON_UV_BUILD_MIRROR` 时，包仍从镜像下载，但这两个文件都来自 GitHub，因此提供不同字节的镜像仍会校验失败。任一文件无法读取时，请求会像索引一样重试，之后安装失败。见[镜像](mirror.md)。
+
 ## 0.6.4
 
 - uv-build 和 pyenv 索引的请求遇到网络错误、HTTP 429、5xx，或 200 响应不是索引时会重发：总共最多三次。等待时间跟随服务器的 `Retry-After`（秒数，不超过 10 秒），否则依次为 1 秒和 2 秒。持续失败仍会使安装失败；默认模式不会因此改为源码构建。

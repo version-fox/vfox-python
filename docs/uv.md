@@ -63,10 +63,15 @@ architecture it does not cover, the install builds from source and prints a line
 saying so. On Linux, if the libc cannot be detected, the default mode builds from source
 too; set `VFOX_PYTHON_UV_LIBC` to use uv-build.
 
-The plugin asks `https://vault.vfox.dev/python/uv-build` for the builds of the
-running platform, architecture and libc, then hands vfox the archive URL and its
-SHA-256. vfox downloads and verifies the archive, unpacks it, and calls
-`PostInstall`:
+The plugin reads the latest python-build-standalone release from
+`https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json`,
+then that release's `SHA256SUMS`, a release download on GitHub. Neither request
+goes through the GitHub API. The archive names in `SHA256SUMS` give the version,
+platform, architecture and libc of each build; the plugin keeps the builds of the
+running machine, matching the architecture exactly, so an `x86_64_v2`, `v3` or
+`v4` build is never chosen for `x86_64`. It hands vfox the archive URL and the
+SHA-256 from `SHA256SUMS`. vfox downloads and verifies the archive, unpacks it,
+and calls `PostInstall`:
 
 - On Unix the shebang lines of the scripts in `bin` are repaired if they point
   at the temporary build directory.
@@ -90,18 +95,20 @@ order:
 4. any other non-debug archive
 5. anything else with a supported extension
 
-A `freethreaded` build becomes a `t` version. A `display_version` from the index
-wins over the raw version. Archives must be HTTPS; a build without a usable
+A `freethreaded` build becomes a `t` version, read from the archive name: in
+`cpython-3.13.18+20261208-...-freethreaded-install_only_stripped.tar.gz` the
+version is `3.13.18t`. Archives must be HTTPS; a build without a usable
 SHA-256 fails the install rather than being downloaded unverified.
 
 ### Platform and libc
 
-The request carries `os`, `arch` and, on Linux, `libc`:
+Builds are matched on the OS and architecture and, on Linux, the libc in the archive
+name. macOS and Windows names carry no libc, so `VFOX_PYTHON_UV_LIBC` is ignored there:
 
 | Variable | Effect |
 | --- | --- |
 | `VFOX_PYTHON_USE_UV_BUILD` | Unset: uv-build for CPython when the index lists the version, otherwise a source build. `0`, `false`, `no` or `off`: source build. `1`, `true`, `yes` or `on`: uv-build only |
-| `VFOX_PYTHON_UV_LIBC` | `gnu` or `musl`; overrides Linux detection |
+| `VFOX_PYTHON_UV_LIBC` | `gnu` or `musl`; overrides Linux detection, ignored on macOS and Windows |
 | `VFOX_PYTHON_UV_BUILD_MIRROR` | downloads the archives through a mirror |
 
 Linux libc detection runs `ldd --version`, looks for the musl loader, then asks

@@ -180,9 +180,10 @@ macOS it is a `.tar.gz`; on Windows it is a `graalpy*-windows-amd64.zip`.
 
 ## uv-build names
 
-In uv-build mode, `display_version` wins when the index provides it; otherwise a
-`freethreaded` build gets the `t` suffix, so `3.13.1` with `variant =
-"freethreaded"` is `3.13.1t`. Only CPython builds with an HTTPS archive URL are
+In uv-build mode, the version comes from the archive name, and a `freethreaded`
+build gets the `t` suffix, so
+`cpython-3.13.1+20241016-x86_64-unknown-linux-gnu-freethreaded-install_only_stripped.tar.gz`
+is `3.13.1t`. Only CPython builds with an HTTPS archive URL are
 listed. With `VFOX_PYTHON_USE_UV_BUILD=1`, a GraalPy version is rejected with a
 message that asks you to unset `VFOX_PYTHON_USE_UV_BUILD` or set it to `0`. See
 [uv.md](uv.md).

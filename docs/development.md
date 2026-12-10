@@ -76,7 +76,7 @@ looked up.
   macOS use `linux-*`/`macos-*` tarballs, Windows uses `windows-amd64.zip`.
   If the GitHub API is rate-limited, the hook constructs the asset URL from the
   version and verifies its `.sha256` before using it.
-- uv-build mode returns the archive URL and checksum from the index. The
+- uv-build mode returns the archive URL and the checksum from `SHA256SUMS`. The
   archive must be HTTPS; an unusable checksum fails the install instead of
   skipping verification. A GraalPy version is rejected because the index
   contains CPython only.
@@ -89,8 +89,11 @@ looked up.
   still fails is an error that names `VFOX_PYTHON_USE_UV_BUILD=0`. When no libc can be
   detected, the source build is used.
 - Index requests go through `readIndex` in `lib/util.lua`. A request is sent again on
-  a transport error, HTTP 429, a 5xx, or a 200 whose body is not JSON with the list the
-  caller reads, since a proxy or a captive portal can answer that way. There are three
+  a transport error, HTTP 429, a 5xx, or a 200 whose body the caller's decoder cannot
+  read or that lacks the list the caller reads, since a proxy or a captive portal can
+  answer that way. The decoder is JSON unless the caller passes another one:
+  uv-build reads `SHA256SUMS` with `parseSha256Sums`, which rejects any line that is
+  not 64 hex digits and a file name. There are three
   attempts in all. Before a retry the plugin waits for the `Retry-After` seconds when
   the header is present and at most ten; otherwise for one second, then two. A longer
   `Retry-After` fails at once, and the error names the wait. An HTTP-date `Retry-After`
@@ -363,7 +366,7 @@ updating that tool does not release this plugin.
 | --- | --- | --- |
 | `VFOX_PYTHON_MIRROR` | PreInstall, PostInstall | python.org mirror; a trailing `/` is added |
 | `VFOX_PYTHON_USE_UV_BUILD` | Available, PreInstall, PostInstall | unset: uv-build for a CPython version the index lists, on Linux and macOS; `0`, `false`, `no` or `off`: source build; `1`, `true`, `yes` or `on`: uv-build only |
-| `VFOX_PYTHON_UV_LIBC` | Available, PreInstall | `gnu` or `musl` override |
+| `VFOX_PYTHON_UV_LIBC` | Available, PreInstall | `gnu` or `musl` override, Linux only |
 | `VFOX_PYTHON_UV_BUILD_MIRROR` | PreInstall | HTTPS mirror for uv-build archives |
 | `VFOX_PYTHON_REGISTER_PY_LAUNCHER` | PostInstall, PreUninstall | register Windows installs under `HKCU\Software\Python\VersionFox`; on by default, `0`, `false`, `no` or `off` disables |
 | `GITHUB_TOKEN`, `GH_TOKEN` | Available, PreInstall | authenticate the GitHub API requests for GraalPy release lookups, which raises the rate limit |
