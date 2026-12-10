@@ -1486,6 +1486,10 @@ local function gitHubApiHeaders()
         ["Accept"] = "application/vnd.github+json",
     }
     local token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
+    if token ~= nil then
+        -- An env file saved with CRLF leaves a carriage return that makes the header invalid.
+        token = token:match("^%s*(.-)%s*$")
+    end
     if token ~= nil and token ~= "" then
         headers["Authorization"] = "Bearer " .. token
     end

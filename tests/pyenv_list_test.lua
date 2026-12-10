@@ -62,6 +62,7 @@ os.getenv = function(name)
 end
 pauseBeforeIndexRetry = function() end
 
+local oldPrint = print
 local messages = {}
 print = function(...)
     local parts = {}
@@ -108,6 +109,19 @@ env = { VFOX_PYTHON_USE_UV_BUILD = "0", GH_TOKEN = "token-b" }
 available()
 for _, request in ipairs(state.requests) do
     assert(request.headers["Authorization"] == "Bearer token-b", tostring(request.headers["Authorization"]))
+end
+
+-- A token read from an env file saved with CRLF is sent without the carriage return,
+-- and a token of only spaces is not sent at all.
+env = { VFOX_PYTHON_USE_UV_BUILD = "0", GITHUB_TOKEN = "token-a\r" }
+available()
+for _, request in ipairs(state.requests) do
+    assert(request.headers["Authorization"] == "Bearer token-a", tostring(request.headers["Authorization"]))
+end
+env = { VFOX_PYTHON_USE_UV_BUILD = "0", GITHUB_TOKEN = " \r" }
+available()
+for _, request in ipairs(state.requests) do
+    assert(request.headers["Authorization"] == nil, tostring(request.headers["Authorization"]))
 end
 
 -- A token GitHub rejects with 401 does not take the list away: the release is asked
@@ -171,4 +185,5 @@ for _, request in ipairs(state.requests) do
 end
 state.tag = "v2.9.0"
 
+print = oldPrint
 print("PASS: the pyenv list comes whole from the GitHub tree at the latest pyenv tag")
