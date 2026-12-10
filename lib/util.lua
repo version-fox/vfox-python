@@ -33,7 +33,12 @@ if VFOX_PYTHON_MIRROR and VFOX_PYTHON_MIRROR ~= "" then
     os.setenv("PYTHON_BUILD_MIRROR_URL", PYTHON_URL)
 end
 
-local version_vault_url = "https://vault.vfox.dev/python/pyenv"
+--- The pyenv release the version list and the source build use, and the python-build
+--- definitions at its tag. The tree lists every file of the directory, so the list is
+--- not cut short. Both are GitHub API requests and take GITHUB_TOKEN or GH_TOKEN.
+local PYENV_LATEST_RELEASE_URL = "https://api.github.com/repos/pyenv/pyenv/releases/latest"
+local PYENV_DEFINITIONS_URL =
+    "https://api.github.com/repos/pyenv/pyenv/git/trees/%s:plugins/python-build/share/python-build"
 --- The python-build-standalone release the uv-build listing reads. The file is on the
 --- repository's latest-release branch and names the newest release and the URL its
 --- assets are under. Neither it nor SHA256SUMS goes through the GitHub API.
@@ -974,9 +979,16 @@ local function isSha256Sums(value)
     return type(value.entries) == "table"
 end
 
---- Whether a decoded pyenv index has the list the plugin reads.
-local function isPyenvIndex(value)
-    return type(value.versions) == "table"
+--- Whether a decoded pyenv release names its tag. The tag goes into a URL and into the
+--- git clone of the source build, so it must be a plain name such as v2.9.0.
+local function isPyenvRelease(value)
+    return type(value.tag_name) == "string" and string.match(value.tag_name, "^[%w][%w%._%-]*$") ~= nil
+end
+
+--- Whether a decoded tree of the python-build definitions has the list the plugin reads.
+--- A truncated tree would hide definitions, so it is not accepted.
+local function isPyenvDefinitions(value)
+    return type(value.tree) == "table" and value.truncated ~= true
 end
 
 --- The part of an error message that says how often the request was sent: nothing for
@@ -1465,7 +1477,9 @@ end
 
 local graalPyReleaseCaches = {}
 
-local function graalPyGitHubHeaders()
+--- Headers for a GitHub API request. GITHUB_TOKEN or GH_TOKEN, when set, is sent as a
+--- bearer token, which raises the anonymous rate limit.
+local function gitHubApiHeaders()
     fixHeaders()
     local headers = {
         ["User-Agent"] = REQUEST_HEADERS["User-Agent"],
@@ -1488,7 +1502,7 @@ local function getGraalPyReleases(suffix)
 
     local resp, err = http.get({
         url = GRAALPY_RELEASES_URL,
-        headers = graalPyGitHubHeaders(),
+        headers = gitHubApiHeaders(),
     })
     if err ~= nil or resp == nil then
         error("Failed to list GraalPy releases: " .. tostring(err or "empty response"))
@@ -1924,23 +1938,57 @@ local function sortNewestFirst(items)
     return releases
 end
 
+--- The part of an error message that points at a token when the GitHub API refused a
+--- request with 403 or 429, the answers of its rate limit.
+local function gitHubRateLimitNote(reason)
+    if string.find(reason, "Status: 403", 1, true) or string.find(reason, "Status: 429", 1, true) then
+        return ". Set GITHUB_TOKEN or GH_TOKEN to raise the GitHub API rate limit"
+    end
+    return ""
+end
+
+--- The names pyenv can build: the files of plugins/python-build/share/python-build at
+--- the latest pyenv release. The tag is kept for the source build, which clones pyenv
+--- at it. Either request is retried like any index and then raises.
+local function getPyenvVersions()
+    local headers = gitHubApiHeaders()
+    local release, reason, attempts = readIndex("pyenv index", {
+        url = PYENV_LATEST_RELEASE_URL,
+        headers = headers,
+    }, isPyenvRelease)
+    if release == nil then
+        error("parsing release info failed" .. attemptsNote(attempts) .. ". " .. reason .. gitHubRateLimitNote(reason))
+    end
+
+    local tree
+    tree, reason, attempts = readIndex("pyenv definitions", {
+        url = string.format(PYENV_DEFINITIONS_URL, release.tag_name),
+        headers = headers,
+    }, isPyenvDefinitions)
+    if tree == nil then
+        error(
+            "reading the pyenv definitions failed"
+                .. attemptsNote(attempts)
+                .. ". "
+                .. reason
+                .. gitHubRateLimitNote(reason)
+        )
+    end
+
+    pyenvBranch = release.tag_name
+    local versions = {}
+    for _, entry in ipairs(tree.tree) do
+        -- The directory also holds patches/, a tree; every definition is a file.
+        if type(entry) == "table" and entry.type == "blob" and type(entry.path) == "string" then
+            table.insert(versions, entry.path)
+        end
+    end
+    return versions
+end
+
 function parseVersionFromPyenv()
-    fixHeaders()
-    local jsonObj, reason, attempts = readIndex("pyenv index", {
-        url = version_vault_url,
-        headers = REQUEST_HEADERS,
-    }, isPyenvIndex)
-    if jsonObj == nil then
-        error("parsing release info failed" .. attemptsNote(attempts) .. ". " .. reason)
-    end
     local result = {}
-
-    local tagName = jsonObj.tagName
-    if tagName then
-        pyenvBranch = tagName
-    end
-
-    local versions = jsonObj.versions
+    local versions = getPyenvVersions()
 
     local releases = {}
     local namedVersions = {}

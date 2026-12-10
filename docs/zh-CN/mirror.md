@@ -19,7 +19,7 @@ export VFOX_PYTHON_MIRROR=https://mirrors.huaweicloud.com/python/
   python-build，源码包从镜像下载。
 - `PreInstall` 检查源码版本是否存在时，问的是镜像，不是 python.org。
 
-版本列表仍来自 pyenv 索引或 python.org 的 Windows 发布页；镜像改变的是下载
+版本列表仍来自 GitHub 上 pyenv 的定义或 python.org 的 Windows 发布页；镜像改变的是下载
 地址，不是有哪些版本。
 
 设置这个变量后，插件还会设置 `PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM=1`，

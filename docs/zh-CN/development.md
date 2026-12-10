@@ -73,7 +73,7 @@ vfox 加载 `metadata.lua`，命令需要时调用相应的钩子，并向钩子
   非 CPython 的名字从不在那里查找。索引列出该版本时，结果与 uv-build 模式相同。索引没有列出时，
   PreInstall 会打印一行，并且不返回包，于是 vfox 运行 pyenv 源码构建。索引请求失败会先重试（见下），仍失败则报错，
   错误信息里写明 `VFOX_PYTHON_USE_UV_BUILD=0`。检测不到 libc 时，使用源码构建。
-- 索引请求经过 `lib/util.lua` 里的 `readIndex`。遇到网络错误、HTTP 429、5xx，或 200 响应的正文无法被调用方的解码器读取、或缺少调用方要读的列表（代理和强制门户都可能这样返回）时会重发。解码器默认是 JSON，调用方可以传入别的：uv-build 用 `parseSha256Sums` 读 `SHA256SUMS`，只要有一行不是 64 位十六进制加文件名就整体拒绝。请求总共最多三次。重试前，如果响应带有不超过 10 秒的 `Retry-After`，就等待它指定的秒数；否则依次等待 1 秒和 2 秒。超过 10 秒的 `Retry-After` 立即失败，错误信息里写明等待时间。HTTP 日期格式的 `Retry-After` 不会被读取。其他状态码原样返回给调用方。uv-build 索引和 pyenv 索引都用它。`pauseBeforeIndexRetry` 通过 `os.execute` 运行 `sleep`（Windows 上是 PowerShell）；插件测试禁用了 `os.execute`，所以让索引失败的测试会替换它，`tests/index_retry_test.lua` 检查这两条命令。
+- 索引请求经过 `lib/util.lua` 里的 `readIndex`。遇到网络错误、HTTP 429、5xx，或 200 响应的正文无法被调用方的解码器读取、或缺少调用方要读的列表（代理和强制门户都可能这样返回）时会重发。解码器默认是 JSON，调用方可以传入别的：uv-build 用 `parseSha256Sums` 读 `SHA256SUMS`，只要有一行不是 64 位十六进制加文件名就整体拒绝。pyenv 列表要读两次：先读 pyenv 最新 release，它的 `tag_name` 会进入 URL 和源码构建的 `git clone --branch`，所以必须是普通名字；再读该 tag 下 python-build 定义的 tree，GitHub 标记为截断时拒绝。请求总共最多三次。重试前，如果响应带有不超过 10 秒的 `Retry-After`，就等待它指定的秒数；否则依次等待 1 秒和 2 秒。超过 10 秒的 `Retry-After` 立即失败，错误信息里写明等待时间。HTTP 日期格式的 `Retry-After` 不会被读取。其他状态码原样返回给调用方。uv-build 索引和 pyenv 索引都用它。`pauseBeforeIndexRetry` 通过 `os.execute` 运行 `sleep`（Windows 上是 PowerShell）；插件测试禁用了 `os.execute`，所以让索引失败的测试会替换它，`tests/index_retry_test.lua` 检查这两条命令。
 - `note = "uv-build"`、`"GraalPy"` 或 `"GraalPy Community"` 会显示在 vfox 里。
 
 ### PostInstall
@@ -291,7 +291,7 @@ vfox 的全局变量，只关闭 `duplicate-set-field`（测试会有意替换 `
 | `VFOX_PYTHON_UV_LIBC` | Available、PreInstall | 覆盖 `gnu` / `musl` 识别，仅限 Linux |
 | `VFOX_PYTHON_UV_BUILD_MIRROR` | PreInstall | uv-build 包的 HTTPS 镜像 |
 | `VFOX_PYTHON_REGISTER_PY_LAUNCHER` | PostInstall、PreUninstall | 把 Windows 安装注册到 `HKCU\Software\Python\VersionFox`；默认开启，`0`、`false`、`no`、`off` 关闭 |
-| `GITHUB_TOKEN`、`GH_TOKEN` | Available、PreInstall | 为查找 GraalPy 发布的 GitHub API 请求提供认证，提高限额 |
+| `GITHUB_TOKEN`、`GH_TOKEN` | Available、PreInstall | 为读取 pyenv 列表和查找 GraalPy 发布的 GitHub API 请求提供认证，提高限额 |
 | `UV_PYTHON_INSTALL_DIR` | Detect | uv 的 Python 目录 |
 | `PYENV_ROOT` | Detect | pyenv 根目录 |
 | `ASDF_DATA_DIR` | Detect | asdf 数据目录 |

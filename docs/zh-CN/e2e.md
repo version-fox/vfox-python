@@ -75,5 +75,5 @@ go test -v -run 'TestNativeE2E/^(uv-build|graalpy|python-version)$' ./linux
   构建包。GitHub 的 Ubuntu runner 有这些包；开发机不一定有，缺少时这两个子测试会失败。
   uv-build、GraalPy 和容器子测试都不需要这些包。
 - Windows 容器测试需要开启 Windows 容器模式的 Docker。`windows-latest` runner 提供它。该测试直接调用 `docker` 命令行（`build`、`run`、`cp`、`exec`），没有使用 testcontainers-go：testcontainers 会为每个容器创建 bridge 网络，而 Windows 引擎没有 bridge 驱动。
-- `GITHUB_TOKEN` 或 `GH_TOKEN` 是可选的。设置后，GraalPy 安装会用它访问 GitHub API，
-  避开匿名访问的限额；不设置时，插件会退回到自己构造的资源地址。
+- `GITHUB_TOKEN` 或 `GH_TOKEN` 是可选的。设置后，pyenv 列表和 GraalPy 安装会用它访问
+  GitHub API，避开匿名访问的限额；不设置时，GraalPy 安装会退回到插件自己构造的资源地址。

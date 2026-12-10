@@ -93,7 +93,10 @@ looked up.
   read or that lacks the list the caller reads, since a proxy or a captive portal can
   answer that way. The decoder is JSON unless the caller passes another one:
   uv-build reads `SHA256SUMS` with `parseSha256Sums`, which rejects any line that is
-  not 64 hex digits and a file name. There are three
+  not 64 hex digits and a file name. The pyenv list is two reads: the latest
+  pyenv release, whose `tag_name` must be a plain name since it goes into a URL and
+  the source build's `git clone --branch`, and the tree of python-build definitions
+  at that tag, which is refused when GitHub marks it truncated. There are three
   attempts in all. Before a retry the plugin waits for the `Retry-After` seconds when
   the header is present and at most ten; otherwise for one second, then two. A longer
   `Retry-After` fails at once, and the error names the wait. An HTTP-date `Retry-After`
@@ -369,7 +372,7 @@ updating that tool does not release this plugin.
 | `VFOX_PYTHON_UV_LIBC` | Available, PreInstall | `gnu` or `musl` override, Linux only |
 | `VFOX_PYTHON_UV_BUILD_MIRROR` | PreInstall | HTTPS mirror for uv-build archives |
 | `VFOX_PYTHON_REGISTER_PY_LAUNCHER` | PostInstall, PreUninstall | register Windows installs under `HKCU\Software\Python\VersionFox`; on by default, `0`, `false`, `no` or `off` disables |
-| `GITHUB_TOKEN`, `GH_TOKEN` | Available, PreInstall | authenticate the GitHub API requests for GraalPy release lookups, which raises the rate limit |
+| `GITHUB_TOKEN`, `GH_TOKEN` | Available, PreInstall | authenticate the GitHub API requests for the pyenv list and for GraalPy release lookups, which raises the rate limit |
 | `UV_PYTHON_INSTALL_DIR` | Detect | uv's Python directory |
 | `PYENV_ROOT` | Detect | pyenv root |
 | `ASDF_DATA_DIR` | Detect | asdf data directory |

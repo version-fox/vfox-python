@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- pyenv 列表不再经过 `vault.vfox.dev`。插件先向 GitHub API 询问 pyenv 最新 release 的 tag，再读取该 tag 下 `plugins/python-build/share/python-build` 里的文件，所以列表是完整的：旧列表在 1000 条处截断，漏掉了 `pypy3.11` 等名字。源码构建仍然在这个 tag 上克隆 pyenv。设置了 `GITHUB_TOKEN` 或 `GH_TOKEN` 时会带上它，和 GraalPy 一样。两个请求都像索引一样重试；任一请求无法读取时，列出版本会和以前一样失败。见[版本](versions.md)。
 - uv-build 不再经过 `vault.vfox.dev`。插件从 python-build-standalone 的 `latest-release.json` 读取最新 release，再从该 release 的 `SHA256SUMS` 读取构建和它们的 SHA-256；两个文件都在 GitHub 上，都不经过 GitHub API。架构仍然完全匹配，所以 `x86_64` 不会选中 `x86_64_v2`、`v3` 或 `v4` 的构建。设置了 `VFOX_PYTHON_UV_BUILD_MIRROR` 时，包仍从镜像下载，但这两个文件都来自 GitHub，因此提供不同字节的镜像仍会校验失败。任一文件无法读取时，请求会像索引一样重试，之后安装失败。见[镜像](mirror.md)。
 
 ## 0.6.4
