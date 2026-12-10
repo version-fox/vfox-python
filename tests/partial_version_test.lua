@@ -27,13 +27,16 @@ local plugin = test.load({
     arch = "amd64",
     -- The source-build path: the default would also read the uv-build index.
     env = { VFOX_PYTHON_USE_UV_BUILD = "0" },
-    http = function()
+    http = function(request)
         reads = reads + 1
-        local quoted = {}
-        for i, version in ipairs(listed) do
-            quoted[i] = '"' .. version .. '"'
+        if request.url == "https://api.github.com/repos/pyenv/pyenv/releases/latest" then
+            return { status_code = 200, body = '{"tag_name":"v2.6.0"}' }
         end
-        return { status_code = 200, body = '{"tagName":"test","versions":[' .. table.concat(quoted, ",") .. "]}" }
+        local tree = {}
+        for i, version in ipairs(listed) do
+            tree[i] = '{"path":"' .. version .. '","type":"blob"}'
+        end
+        return { status_code = 200, body = '{"truncated":false,"tree":[' .. table.concat(tree, ",") .. "]}" }
     end,
 })
 local python_version = require("python_version")

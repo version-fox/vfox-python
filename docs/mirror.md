@@ -20,8 +20,8 @@ What it changes:
   `PYTHON_BUILD_MIRROR_URL`, so the source archive comes from the mirror.
 - The `PreInstall` check for a source release asks the mirror, not python.org.
 
-The version list still comes from the pyenv index or the python.org Windows
-release page; a mirror changes downloads, not which versions exist.
+The version list still comes from pyenv's definitions on GitHub or the
+python.org Windows release page; a mirror changes downloads, not which versions exist.
 
 When the variable is set, the plugin also sets
 `PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM=1`, because a mirror's archive may not

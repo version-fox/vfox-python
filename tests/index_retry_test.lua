@@ -21,7 +21,8 @@
 local test = require("vfox.test")
 local json = require("json")
 
-local PYENV_INDEX = "https://vault.vfox.dev/python/pyenv"
+local PYENV_RELEASE = "https://api.github.com/repos/pyenv/pyenv/releases/latest"
+local PYENV_TREE = "https://api.github.com/repos/pyenv/pyenv/git/trees/v2.6.0:plugins/python-build/share/python-build"
 local SHA = string.rep("a", 64)
 local PREFIX = "https://github.com/astral-sh/python-build-standalone/releases/download/20260101"
 local SHA256SUMS = PREFIX .. "/SHA256SUMS"
@@ -30,13 +31,16 @@ local SHA256SUMS = PREFIX .. "/SHA256SUMS"
 local UV_BODY = json.encode({ version = 1, tag = "20260101", asset_url_prefix = PREFIX })
 local SUMS_BODY = SHA .. "  cpython-3.12.16+20260101-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz\n"
 
-local PYENV_BODY = json.encode({ tagName = "v2.6.0", versions = { "3.12.16" } })
+-- The pyenv release, and the tree of its python-build definitions.
+local PYENV_BODY = json.encode({ tag_name = "v2.6.0" })
+local TREE_BODY = json.encode({ truncated = false, tree = { { path = "3.12.16", type = "blob" } } })
 
 -- Each request takes the next step, and the last step repeats. A step is { error = ... }
 -- for a transport error, or { status = N, body = ..., headers = ... } for a response.
--- The steps are for the index: the release or the pyenv list. SHA256SUMS takes its own
--- steps, sumsSteps, and answers with the checksums when it has none.
-local state = { steps = {}, urls = {}, sumsSteps = nil, sumsUrls = {} }
+-- The steps are for the index: the uv-build or the pyenv release. SHA256SUMS and the pyenv
+-- tree take their own steps, sumsSteps and treeSteps, and answer with their list when
+-- they have none.
+local state = { steps = {}, urls = {}, sumsSteps = nil, sumsUrls = {}, treeSteps = nil, treeUrls = {} }
 local pauses = {}
 local env = {}
 
@@ -52,6 +56,12 @@ local plugin = test.load({
                 return { status_code = 200, body = SUMS_BODY }
             end
             step = state.sumsSteps[math.min(#state.sumsUrls, #state.sumsSteps)]
+        elseif request.url == PYENV_TREE then
+            table.insert(state.treeUrls, request.url)
+            if state.treeSteps == nil then
+                return { status_code = 200, body = TREE_BODY }
+            end
+            step = state.treeSteps[math.min(#state.treeUrls, #state.treeSteps)]
         else
             table.insert(state.urls, request.url)
             step = state.steps[math.min(#state.urls, #state.steps)]
@@ -79,6 +89,7 @@ end
 local function run(steps, fn)
     state.urls = {}
     state.sumsUrls = {}
+    state.treeUrls = {}
     state.steps = steps
     pauses = {}
     local ok, result = pcall(fn)
@@ -204,7 +215,36 @@ env = PYENV_ENV
 ok, result, sent, paused = run({ { status = 200, body = "<html>" }, { status = 200, body = PYENV_BODY } }, available)
 assert(ok and result[1].version == "3.12.16", tostring(result))
 assert(sent == 2 and paused == "1", "sent " .. sent .. ", paused " .. paused)
-assert(state.urls[1] == PYENV_INDEX, state.urls[1])
+assert(state.urls[1] == PYENV_RELEASE, state.urls[1])
+assert(#state.treeUrls == 1, "one tree request once the release is read")
+
+-- The tree of definitions is retried in the same way once the release is read.
+local PYENV_OK = { status = 200, body = PYENV_BODY }
+local TREE_OK = { status = 200, body = TREE_BODY }
+state.treeSteps = { { status = 502 }, TREE_OK }
+ok, result, sent, paused = run({ PYENV_OK }, available)
+assert(ok and result[1].version == "3.12.16", tostring(result))
+assert(sent == 1 and #state.treeUrls == 2 and paused == "1", "tree " .. #state.treeUrls .. ", paused " .. paused)
+
+-- A truncated tree would hide definitions, so it is not taken as the list.
+state.treeSteps = { { status = 200, body = json.encode({ truncated = true, tree = {} }) }, TREE_OK }
+ok, result, sent, paused = run({ PYENV_OK }, available)
+assert(ok and result[1].version == "3.12.16", tostring(result))
+assert(#state.treeUrls == 2 and paused == "1", "tree " .. #state.treeUrls .. ", paused " .. paused)
+
+-- A tree that cannot be read fails after three attempts, as the release does.
+state.treeSteps = { { status = 503 } }
+ok, result, sent, paused = run({ PYENV_OK }, available)
+fails(ok, result, "reading the pyenv definitions failed after 3 attempts")
+assert(#state.treeUrls == 3 and paused == "1,2", "tree " .. #state.treeUrls .. ", paused " .. paused)
+state.treeSteps = nil
+
+-- The GitHub API answers its rate limit with 403. That is not retried, and the error
+-- points at the token.
+ok, result, sent, paused = run({ { status = 403 } }, available)
+fails(ok, result, "parsing release info failed. Status: 403")
+fails(ok, result, "Set GITHUB_TOKEN or GH_TOKEN")
+assert(sent == 1 and paused == "", "sent " .. sent .. ", paused " .. paused)
 
 -- The real wait is a shell command: `sleep` on Linux and macOS, PowerShell on Windows.
 -- The shell is stubbed here to capture the command instead of running it.

@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+- The pyenv list no longer goes through `vault.vfox.dev`. The plugin asks the
+  GitHub API for the tag of the latest pyenv release and then for the files of
+  `plugins/python-build/share/python-build` at that tag, so the list is whole:
+  the old list stopped at 1000 entries and left out names such as `pypy3.11`.
+  The source build still clones pyenv at that tag. `GITHUB_TOKEN` or `GH_TOKEN`
+  is sent when set, as for GraalPy; if GitHub rejects it with 401, the plugin
+  warns and reads the list without it. Both requests are retried like an index; if
+  either cannot be read, listing fails as before. See [Versions](versions.md).
 - uv-build no longer goes through `vault.vfox.dev`. The plugin reads the latest
   python-build-standalone release from its `latest-release.json` and the builds and
   their SHA-256 from the release's `SHA256SUMS`, both on GitHub and neither through

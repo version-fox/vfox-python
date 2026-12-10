@@ -79,6 +79,7 @@ Requirements:
   `windows-latest` runner provides it. It calls the `docker` CLI (`build`, `run`,
   `cp`, `exec`) instead of testcontainers-go, because testcontainers creates a
   bridge network for every container, and a Windows engine has no bridge driver.
-- `GITHUB_TOKEN` or `GH_TOKEN` is optional. When set, GraalPy installs use it for
-  GitHub API requests and avoid the anonymous rate limit. Without it, the plugin
-  falls back to the asset URL it builds itself.
+- `GITHUB_TOKEN` or `GH_TOKEN` is optional. When set, the pyenv list and GraalPy
+  installs use it for GitHub API requests and avoid the anonymous rate limit.
+  Without it, a GraalPy install falls back to the asset URL the plugin builds
+  itself.

@@ -49,7 +49,7 @@ source, with a line saying so, when pyenv lists a newer one.
 
 | Platform | Source | What is listed |
 | --- | --- | --- |
-| Linux, macOS | the plugin's pyenv index; in the default mode also the uv-build index | every release pyenv knows, including CPython, GraalPy, PyPy and Conda; in the default mode also the CPython releases only uv-build lists |
+| Linux, macOS | pyenv's python-build definitions on GitHub; in the default mode also the uv-build index | every release pyenv knows, including CPython, GraalPy, PyPy and Conda; in the default mode also the CPython releases only uv-build lists |
 | Windows | the python.org download page and Oracle's GraalPy releases | stable CPython installers for the running architecture, plus GraalPy amd64 releases |
 | any, `VFOX_PYTHON_USE_UV_BUILD=1` | the uv-build index | CPython archives for the platform, architecture and libc |
 
@@ -68,8 +68,15 @@ listed. A pre-release installer whose filename carries a suffix (for example
 listed; on Windows, use uv-build when a pre-release is needed.
 
 On Linux and macOS the version list is not fetched from python.org. The plugin
-asks `https://vault.vfox.dev/python/pyenv` for the pyenv tag and its version
-list. CPython is built with `python-build` from that tag; GraalPy is downloaded
+asks the GitHub API for the tag of the latest pyenv release, then for the files of
+`plugins/python-build/share/python-build` at that tag; every file is a name, and
+the whole directory is listed. `GITHUB_TOKEN` or `GH_TOKEN`, when set, is sent with
+both requests, which raises GitHub's anonymous rate limit; a 403 from GitHub is
+not retried, a 429 is retried like any index request, and after either the error
+names both variables. A token GitHub rejects with 401, such as an expired one,
+does not take the list away: the plugin prints a warning and reads the list
+again without it. CPython is built with
+`python-build` from that tag; GraalPy is downloaded
 from Oracle's release archives and unpacked. This is the same list `pyenv
 install --list` shows, so it includes non-CPython distributions such as
 GraalPy, PyPy and Conda. The plugin only documents and tests CPython and

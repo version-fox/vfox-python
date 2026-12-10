@@ -26,7 +26,8 @@ local PREFIX = "https://github.com/astral-sh/python-build-standalone/releases/do
 local UV_INDEX =
     "https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json"
 local SHA256SUMS = PREFIX .. "/SHA256SUMS"
-local PYENV_INDEX = "https://vault.vfox.dev/python/pyenv"
+local PYENV_RELEASE = "https://api.github.com/repos/pyenv/pyenv/releases/latest"
+local PYENV_TREE = "https://api.github.com/repos/pyenv/pyenv/git/trees/v2.6.0:plugins/python-build/share/python-build"
 
 --- A SHA256SUMS line for a build. The platform defaults to x86_64 Linux with glibc.
 local function uvBuild(version, variant, checksum, platform)
@@ -64,11 +65,18 @@ local pyenvVersions =
 
 local function http(request)
     table.insert(state.requests, request.url)
-    if request.url == PYENV_INDEX then
+    if request.url == PYENV_RELEASE then
         if state.pyenvStatus ~= 200 then
             return { status_code = state.pyenvStatus }
         end
-        return { status_code = 200, body = json.encode({ tagName = "v2.6.0", versions = pyenvVersions }) }
+        return { status_code = 200, body = json.encode({ tag_name = "v2.6.0" }) }
+    end
+    if request.url == PYENV_TREE then
+        local tree = {}
+        for i, version in ipairs(pyenvVersions) do
+            tree[i] = { path = version, type = "blob" }
+        end
+        return { status_code = 200, body = json.encode({ truncated = false, tree = tree }) }
     end
     if request.url == UV_INDEX then
         if state.uvStatus ~= 200 then
