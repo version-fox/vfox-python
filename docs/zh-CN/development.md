@@ -288,7 +288,7 @@ vfox 的全局变量，只关闭 `duplicate-set-field`（测试会有意替换 `
 | --- | --- | --- |
 | `VFOX_PYTHON_MIRROR` | PreInstall、PostInstall | python.org 镜像；结尾没有 `/` 会自动补上 |
 | `VFOX_PYTHON_USE_UV_BUILD` | Available、PreInstall、PostInstall | 未设置：在 Linux 和 macOS 上，索引列出的 CPython 版本用 uv-build；`0`、`false`、`no` 或 `off`：源码构建；`1`、`true`、`yes` 或 `on`：只用 uv-build |
-| `VFOX_PYTHON_UV_LIBC` | Available、PreInstall | 覆盖 `gnu` / `musl` 识别 |
+| `VFOX_PYTHON_UV_LIBC` | Available、PreInstall | 覆盖 `gnu` / `musl` 识别，仅限 Linux |
 | `VFOX_PYTHON_UV_BUILD_MIRROR` | PreInstall | uv-build 包的 HTTPS 镜像 |
 | `VFOX_PYTHON_REGISTER_PY_LAUNCHER` | PostInstall、PreUninstall | 把 Windows 安装注册到 `HKCU\Software\Python\VersionFox`；默认开启，`0`、`false`、`no`、`off` 关闭 |
 | `GITHUB_TOKEN`、`GH_TOKEN` | Available、PreInstall | 为查找 GraalPy 发布的 GitHub API 请求提供认证，提高限额 |

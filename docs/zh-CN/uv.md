@@ -71,12 +71,13 @@ vfox install python@3.12
 
 ### 平台与 libc
 
-构建按操作系统、架构以及（Linux 上）包名里的 libc 匹配：
+构建按操作系统、架构以及（Linux 上）包名里的 libc 匹配。macOS 和 Windows 的包名不带 libc，
+所以在这两个系统上 `VFOX_PYTHON_UV_LIBC` 会被忽略：
 
 | 变量 | 作用 |
 | --- | --- |
 | `VFOX_PYTHON_USE_UV_BUILD` | 未设置：索引列出该 CPython 版本时用 uv-build，否则源码构建。`0`、`false`、`no` 或 `off`：源码构建。`1`、`true`、`yes` 或 `on`：只用 uv-build |
-| `VFOX_PYTHON_UV_LIBC` | `gnu` 或 `musl`，覆盖 Linux 的识别结果 |
+| `VFOX_PYTHON_UV_LIBC` | `gnu` 或 `musl`，覆盖 Linux 的识别结果；在 macOS 和 Windows 上忽略 |
 | `VFOX_PYTHON_UV_BUILD_MIRROR` | 让预编译包走镜像下载 |
 
 Linux 上先运行 `ldd --version`，再找 musl 的加载器，最后问

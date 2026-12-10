@@ -103,12 +103,12 @@ SHA-256 fails the install rather than being downloaded unverified.
 ### Platform and libc
 
 Builds are matched on the OS and architecture and, on Linux, the libc in the archive
-name:
+name. macOS and Windows names carry no libc, so `VFOX_PYTHON_UV_LIBC` is ignored there:
 
 | Variable | Effect |
 | --- | --- |
 | `VFOX_PYTHON_USE_UV_BUILD` | Unset: uv-build for CPython when the index lists the version, otherwise a source build. `0`, `false`, `no` or `off`: source build. `1`, `true`, `yes` or `on`: uv-build only |
-| `VFOX_PYTHON_UV_LIBC` | `gnu` or `musl`; overrides Linux detection |
+| `VFOX_PYTHON_UV_LIBC` | `gnu` or `musl`; overrides Linux detection, ignored on macOS and Windows |
 | `VFOX_PYTHON_UV_BUILD_MIRROR` | downloads the archives through a mirror |
 
 Linux libc detection runs `ldd --version`, looks for the musl loader, then asks

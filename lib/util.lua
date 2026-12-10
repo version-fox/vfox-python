@@ -628,8 +628,9 @@ local function runtimeArch()
     return archType
 end
 
---- The libc an index request names: the VFOX_PYTHON_UV_LIBC override, "none" off
---- Linux, the detected libc, or nil on Linux when detection fails.
+--- The libc uv-build archives are matched against: the VFOX_PYTHON_UV_LIBC
+--- override, "none" off Linux, the detected libc, or nil on Linux when detection
+--- fails.
 local function detectLibc(osType)
     local configuredLibc = os.getenv("VFOX_PYTHON_UV_LIBC")
     if configuredLibc and configuredLibc ~= "" then
@@ -798,13 +799,14 @@ end
 
 --- Whether a build is for the platform asked for. The arch must match exactly:
 --- x86_64_v2, v3 and v4 builds need CPU instructions an x86_64 machine may lack. The
---- libc is compared on Linux only, where it is known.
+--- libc is compared on Linux only: macOS and Windows names carry none, so a
+--- VFOX_PYTHON_UV_LIBC set there is ignored.
 local function isUvBuildForPlatform(build, osType, archType, libc)
     local platform = build.platform
     if platform.os ~= osType or platform.arch ~= archType then
         return false
     end
-    if libc ~= nil and libc ~= "" and libc ~= "none" and platform.libc ~= libc then
+    if osType == "linux" and libc ~= nil and libc ~= "" and libc ~= "none" and platform.libc ~= libc then
         return false
     end
     return true

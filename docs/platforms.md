@@ -227,7 +227,8 @@ https://github.com/astral-sh/python-build-standalone/releases/download/<tag>/SHA
 
 The plugin keeps the archives whose names match the running OS, architecture
 and, on Linux, libc. On Linux, libc is detected unless `VFOX_PYTHON_UV_LIBC` is
-set. Windows and macOS do not match a libc. A platform without an archive fails before vfox
+set. Windows and macOS do not match a libc, and `VFOX_PYTHON_UV_LIBC` is ignored
+there. A platform without an archive fails before vfox
 downloads anything with `VFOX_PYTHON_USE_UV_BUILD=1`; in the default mode, the
 install builds from source instead. See [uv.md](uv.md) for archive selection and
 checksums.

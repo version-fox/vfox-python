@@ -194,7 +194,7 @@ https://github.com/astral-sh/python-build-standalone/releases/download/<tag>/SHA
 ```
 
 插件保留包名与当前操作系统、架构以及（Linux 上）libc 一致的包。Linux 上会自动
-识别 libc，除非设置了 `VFOX_PYTHON_UV_LIBC`。Windows 和 macOS 不匹配 libc。没有对应包的平台会在 vfox 下载任何东西之前就失败。包的选择和
+识别 libc，除非设置了 `VFOX_PYTHON_UV_LIBC`。Windows 和 macOS 不匹配 libc，并且会忽略 `VFOX_PYTHON_UV_LIBC`。没有对应包的平台会在 vfox 下载任何东西之前就失败。包的选择和
 校验见 [uv.md](uv.md)。
 
 ## 时间与磁盘

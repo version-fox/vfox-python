@@ -50,8 +50,9 @@ local state = {
         uvBuild("3.13.18", "freethreaded", "3"),
         uvBuild("3.16.0", "default", "4"),
         uvBuild("3.16.0a2", "default", "5"),
-        -- The macOS build is listed on macOS only.
+        -- The macOS and Windows builds are listed on their own OS only.
         uvBuild("3.12.16", "default", "6", "aarch64-apple-darwin"),
+        uvBuild("3.12.16", "default", "7", "x86_64-pc-windows-msvc"),
     },
 }
 
@@ -253,6 +254,22 @@ RUNTIME.osType, RUNTIME.archType, OS_TYPE = runtimeOs, runtimeArch, hostOs
 assert(package.note == "uv-build", tostring(package.note))
 assert(string.find(package.url, "-aarch64-apple-darwin-", 1, true), package.url)
 assert(package.sha256 == string.rep("6", 64), tostring(package.sha256))
+
+-- VFOX_PYTHON_UV_LIBC is a Linux setting. Set on macOS or Windows, where the archive
+-- names carry no libc, it must not hide their builds.
+RUNTIME.osType, RUNTIME.archType, OS_TYPE = "darwin", "arm64", "darwin"
+env = { VFOX_PYTHON_UV_LIBC = "gnu" }
+reset()
+package = plugin:PreInstall({ version = "3.12.16" })
+RUNTIME.osType, RUNTIME.archType, OS_TYPE = "windows", "amd64", "windows"
+env = { VFOX_PYTHON_USE_UV_BUILD = "1", VFOX_PYTHON_UV_LIBC = "gnu" }
+local windowsPackage = plugin:PreInstall({ version = "3.12.16" })
+env = { VFOX_PYTHON_UV_LIBC = "gnu" }
+RUNTIME.osType, RUNTIME.archType, OS_TYPE = runtimeOs, runtimeArch, hostOs
+assert(package.note == "uv-build", tostring(package.note))
+assert(package.sha256 == string.rep("6", 64), tostring(package.sha256))
+assert(windowsPackage.note == "uv-build", tostring(windowsPackage.note))
+assert(windowsPackage.sha256 == string.rep("7", 64), tostring(windowsPackage.sha256))
 
 -- With no detectable libc, the source build is used rather than a guessed archive.
 env = {}
