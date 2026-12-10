@@ -149,8 +149,9 @@ SHA-256 后解压。Linux 和 macOS 上是 `.tar.gz`，Windows 上是
 
 ## uv-build 的名字
 
-uv-build 模式下，索引提供 `display_version` 时用它；否则 `freethreaded`
-构建会加 `t`，也就是 `3.13.1` 配 `variant = "freethreaded"` 时叫 `3.13.1t`。
+uv-build 模式下，版本取自包名，`freethreaded` 构建会加 `t`，所以
+`cpython-3.13.1+20241016-x86_64-unknown-linux-gnu-freethreaded-install_only_stripped.tar.gz`
+叫 `3.13.1t`。
 列表里只保留有 HTTPS 包地址的 CPython 构建。设置 `VFOX_PYTHON_USE_UV_BUILD=1` 时，
 GraalPy 版本会被拒绝，并提示取消 `VFOX_PYTHON_USE_UV_BUILD` 或把它设为 `0`。详见 [uv.md](uv.md)。
 

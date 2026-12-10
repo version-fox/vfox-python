@@ -65,12 +65,13 @@ vfox install python@3.12
 4. 其他非调试包
 5. 其他扩展名受支持的包
 
-`freethreaded` 构建会变成带 `t` 的版本；索引给了 `display_version` 时以它为准。
+`freethreaded` 构建会变成带 `t` 的版本，版本取自包名：
+`cpython-3.13.18+20261208-...-freethreaded-install_only_stripped.tar.gz` 的版本是 `3.13.18t`。
 包地址必须是 HTTPS；没有可用 SHA-256 的构建会直接安装失败，而不是不校验就下载。
 
 ### 平台与 libc
 
-请求里带着 `os`、`arch`，Linux 上还有 `libc`：
+构建按操作系统、架构以及（Linux 上）包名里的 libc 匹配：
 
 | 变量 | 作用 |
 | --- | --- |

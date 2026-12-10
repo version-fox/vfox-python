@@ -67,13 +67,13 @@ vfox 加载 `metadata.lua`，命令需要时调用相应的钩子，并向钩子
   SHA-256；Linux 和 macOS 用 `linux-*`/`macos-*` 的 tar.gz，Windows 用
   `windows-amd64.zip`。GitHub API 被限流时，钩子会根据版本构造资源地址，并在
   使用前校验对应的 `.sha256`。
-- uv-build 模式返回索引里的包地址和校验和。地址必须是 HTTPS；校验和不可用时
+- uv-build 模式返回包地址和 `SHA256SUMS` 里的校验和。地址必须是 HTTPS；校验和不可用时
   安装失败，而不是跳过校验。GraalPy 会被拒绝，因为索引里只有 CPython。
 - 默认模式（未设置 `VFOX_PYTHON_USE_UV_BUILD`，在 Linux 和 macOS 上，且未设置 `VFOX_PYTHON_MIRROR`，除非同时设置了 `VFOX_PYTHON_UV_BUILD_MIRROR`）只在索引里查 CPython 版本，
   非 CPython 的名字从不在那里查找。索引列出该版本时，结果与 uv-build 模式相同。索引没有列出时，
   PreInstall 会打印一行，并且不返回包，于是 vfox 运行 pyenv 源码构建。索引请求失败会先重试（见下），仍失败则报错，
   错误信息里写明 `VFOX_PYTHON_USE_UV_BUILD=0`。检测不到 libc 时，使用源码构建。
-- 索引请求经过 `lib/util.lua` 里的 `readIndex`。遇到网络错误、HTTP 429、5xx，或 200 响应的正文不是带列表的 JSON（代理和强制门户都可能这样返回）时会重发，总共最多三次。重试前，如果响应带有不超过 10 秒的 `Retry-After`，就等待它指定的秒数；否则依次等待 1 秒和 2 秒。超过 10 秒的 `Retry-After` 立即失败，错误信息里写明等待时间。HTTP 日期格式的 `Retry-After` 不会被读取。其他状态码原样返回给调用方。uv-build 索引和 pyenv 索引都用它。`pauseBeforeIndexRetry` 通过 `os.execute` 运行 `sleep`（Windows 上是 PowerShell）；插件测试禁用了 `os.execute`，所以让索引失败的测试会替换它，`tests/index_retry_test.lua` 检查这两条命令。
+- 索引请求经过 `lib/util.lua` 里的 `readIndex`。遇到网络错误、HTTP 429、5xx，或 200 响应的正文无法被调用方的解码器读取、或缺少调用方要读的列表（代理和强制门户都可能这样返回）时会重发。解码器默认是 JSON，调用方可以传入别的：uv-build 用 `parseSha256Sums` 读 `SHA256SUMS`，只要有一行不是 64 位十六进制加文件名就整体拒绝。请求总共最多三次。重试前，如果响应带有不超过 10 秒的 `Retry-After`，就等待它指定的秒数；否则依次等待 1 秒和 2 秒。超过 10 秒的 `Retry-After` 立即失败，错误信息里写明等待时间。HTTP 日期格式的 `Retry-After` 不会被读取。其他状态码原样返回给调用方。uv-build 索引和 pyenv 索引都用它。`pauseBeforeIndexRetry` 通过 `os.execute` 运行 `sleep`（Windows 上是 PowerShell）；插件测试禁用了 `os.execute`，所以让索引失败的测试会替换它，`tests/index_retry_test.lua` 检查这两条命令。
 - `note = "uv-build"`、`"GraalPy"` 或 `"GraalPy Community"` 会显示在 vfox 里。
 
 ### PostInstall

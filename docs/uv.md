@@ -95,13 +95,15 @@ order:
 4. any other non-debug archive
 5. anything else with a supported extension
 
-A `freethreaded` build becomes a `t` version. A `display_version` from the index
-wins over the raw version. Archives must be HTTPS; a build without a usable
+A `freethreaded` build becomes a `t` version, read from the archive name: in
+`cpython-3.13.18+20261208-...-freethreaded-install_only_stripped.tar.gz` the
+version is `3.13.18t`. Archives must be HTTPS; a build without a usable
 SHA-256 fails the install rather than being downloaded unverified.
 
 ### Platform and libc
 
-The request carries `os`, `arch` and, on Linux, `libc`:
+Builds are matched on the OS and architecture and, on Linux, the libc in the archive
+name:
 
 | Variable | Effect |
 | --- | --- |
