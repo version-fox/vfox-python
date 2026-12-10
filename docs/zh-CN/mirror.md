@@ -56,8 +56,14 @@ GitHub release 下载的结构存放：
 export VFOX_PYTHON_UV_BUILD_MIRROR=https://registry.npmmirror.com/-/binary/python-build-standalone/
 ```
 
-解压前，插件会用 uv-build 索引里的 SHA-256 校验每个包。镜像提供的字节不一致时
-安装会以 `Checksum error` 失败，这是有意的：应该改索引或镜像，不要绕过校验。
+解压前，插件会用该 release 的 `SHA256SUMS` 里的 SHA-256 校验每个包。镜像提供的
+字节不一致时安装会以 `Checksum error` 失败，这是有意的：应该换镜像，不要绕过校验。
+
+镜像只提供包本身。列出版本和校验仍然需要访问 GitHub：即使设置了
+`VFOX_PYTHON_UV_BUILD_MIRROR`，`latest-release.json` 也来自
+`raw.githubusercontent.com`，`SHA256SUMS` 来自 `github.com`，这样校验和永远不会来自
+发送包的那台服务器。无法直连 GitHub 时，请通过 `HTTPS_PROXY` 访问（见[代理](#代理)）。
+任一文件无法读取时，请求会像索引一样重试，之后安装失败，不会改为源码构建。
 
 在 Linux 和 macOS 上，未设置 `VFOX_PYTHON_MIRROR` 时，默认模式会通过 `VFOX_PYTHON_UV_BUILD_MIRROR` 下载索引列出的每个 CPython 版本的包；未设置它时从 GitHub 下载。
 若设置了 `VFOX_PYTHON_MIRROR`，CPython 会保持经 python.org 镜像从源码构建，除非同时设置了 `VFOX_PYTHON_UV_BUILD_MIRROR`。

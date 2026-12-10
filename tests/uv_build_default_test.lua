@@ -22,24 +22,22 @@ local json = require("json")
 
 local realOpen, realPopen = io.open, io.popen
 
-local github = "https://github.com/astral-sh/python-build-standalone/releases/download/20260101/"
-local UV_INDEX = "https://vault.vfox.dev/python/uv-build?"
+local PREFIX = "https://github.com/astral-sh/python-build-standalone/releases/download/20260101"
+local UV_INDEX =
+    "https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json"
+local SHA256SUMS = PREFIX .. "/SHA256SUMS"
 local PYENV_INDEX = "https://vault.vfox.dev/python/pyenv"
 
-local function uvBuild(version, variant, checksum)
-    local filename = "cpython-"
+--- A SHA256SUMS line for a build. The platform defaults to x86_64 Linux with glibc.
+local function uvBuild(version, variant, checksum, platform)
+    return string.rep(checksum, 64)
+        .. "  cpython-"
         .. version
-        .. "+20260101-x86_64-unknown-linux-gnu-"
+        .. "+20260101-"
+        .. (platform or "x86_64-unknown-linux-gnu")
+        .. "-"
         .. (variant == "freethreaded" and "freethreaded-" or "")
         .. "install_only_stripped.tar.gz"
-    return {
-        implementation = "cpython",
-        version = version,
-        variant = variant,
-        filename = filename,
-        url = github .. filename,
-        asset = { sha256 = string.rep(checksum, 64) },
-    }
 end
 
 local state = {
@@ -52,6 +50,8 @@ local state = {
         uvBuild("3.13.18", "freethreaded", "3"),
         uvBuild("3.16.0", "default", "4"),
         uvBuild("3.16.0a2", "default", "5"),
+        -- The macOS build is listed on macOS only.
+        uvBuild("3.12.16", "default", "6", "aarch64-apple-darwin"),
     },
 }
 
@@ -69,11 +69,17 @@ local function http(request)
         end
         return { status_code = 200, body = json.encode({ tagName = "v2.6.0", versions = pyenvVersions }) }
     end
-    if string.find(request.url, UV_INDEX, 1, true) == 1 then
+    if request.url == UV_INDEX then
         if state.uvStatus ~= 200 then
             return { status_code = state.uvStatus }
         end
-        return { status_code = 200, body = json.encode({ items = state.uvItems }) }
+        return {
+            status_code = 200,
+            body = json.encode({ version = 1, tag = "20260101", asset_url_prefix = PREFIX }),
+        }
+    end
+    if request.url == SHA256SUMS then
+        return { status_code = 200, body = table.concat(state.uvItems, "\n") .. "\n" }
     end
     error("unexpected request: " .. request.url)
 end
@@ -100,7 +106,7 @@ pauseBeforeIndexRetry = function() end
 local function uvRequests()
     local count = 0
     for _, url in ipairs(state.requests) do
-        if string.find(url, UV_INDEX, 1, true) == 1 then
+        if url == UV_INDEX then
             count = count + 1
         end
     end
@@ -144,7 +150,7 @@ reset()
 local package = plugin:PreInstall({ version = "3.12.16" })
 assert(package.note == "uv-build", tostring(package.note))
 assert(
-    package.url == github .. "cpython-3.12.16+20260101-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+    package.url == PREFIX .. "/cpython-3.12.16%2B20260101-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
     package.url
 )
 assert(package.sha256 == string.rep("1", 64), tostring(package.sha256))
@@ -235,8 +241,8 @@ names = namesOf(plugin:Available({}))
 assert(#names == 5 and names[1] == "3.16.0", table.concat(names, " "))
 state.pyenvStatus = 200
 
--- macOS asks for its own platform and never sends a libc. The plugin reads the
--- platform at call time, so it is switched for this case only.
+-- macOS takes the build for its own platform, with no libc to match. The plugin
+-- reads the platform at call time, so it is switched for this case only.
 local runtimeOs, runtimeArch, hostOs = RUNTIME.osType, RUNTIME.archType, OS_TYPE
 RUNTIME.osType, RUNTIME.archType, OS_TYPE = "darwin", "arm64", "darwin"
 env = {}
@@ -245,9 +251,8 @@ package = plugin:PreInstall({ version = "3.12.16" })
 env = { VFOX_PYTHON_UV_LIBC = "gnu" }
 RUNTIME.osType, RUNTIME.archType, OS_TYPE = runtimeOs, runtimeArch, hostOs
 assert(package.note == "uv-build", tostring(package.note))
-local macRequest = state.requests[#state.requests]
-assert(string.find(macRequest, "os=darwin&arch=aarch64", 1, true), macRequest)
-assert(not string.find(macRequest, "libc=", 1, true), macRequest)
+assert(string.find(package.url, "-aarch64-apple-darwin-", 1, true), package.url)
+assert(package.sha256 == string.rep("6", 64), tostring(package.sha256))
 
 -- With no detectable libc, the source build is used rather than a guessed archive.
 env = {}
@@ -284,7 +289,7 @@ env = {
 package = plugin:PreInstall({ version = "3.12.16" })
 assert(
     package.url
-        == "https://uv.example/20260101/cpython-3.12.16+20260101-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+        == "https://uv.example/20260101/cpython-3.12.16%2B20260101-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
     package.url
 )
 env = { VFOX_PYTHON_UV_LIBC = "gnu" }

@@ -39,8 +39,13 @@ vfox install python@3.12
 
 在默认模式下，如果索引在该平台上没有这个版本的包（比如索引不覆盖某个架构），安装会改为源码构建，并打印一行说明。在 Linux 上，如果无法识别 libc，默认模式同样从源码构建；要使用 uv-build，请设置 `VFOX_PYTHON_UV_LIBC`。
 
-插件向 `https://vault.vfox.dev/python/uv-build` 询问当前平台、架构和 libc 的
-构建，然后把包地址和 SHA-256 交给 vfox。vfox 下载、校验、解压，再调用
+插件从
+`https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json`
+读取 python-build-standalone 的最新 release，再读取该 release 的 `SHA256SUMS`
+（GitHub 上的 release 下载文件）。这两个请求都不经过 GitHub API。`SHA256SUMS`
+里的包名给出每个构建的版本、平台、架构和 libc；插件只保留当前机器的构建，架构
+必须完全一致，所以 `x86_64` 上不会选中 `x86_64_v2`、`v3` 或 `v4` 的构建。插件把
+包地址和 `SHA256SUMS` 里的 SHA-256 交给 vfox。vfox 下载、校验、解压，再调用
 `PostInstall`：
 
 - Unix 上，如果 `bin` 里脚本的 shebang 指向临时构建目录，会被修正。

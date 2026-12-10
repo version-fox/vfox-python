@@ -363,57 +363,76 @@ func MergeEnv(extra map[string]string) []string {
 	return result
 }
 
-// NewestUvBuildVersion asks the uv-build index for the newest CPython 3.11
-// build with a downloadable archive for this OS.
-func NewestUvBuildVersion(t testing.TB) string {
+// uvBuildLatestRelease names the newest python-build-standalone release, as the
+// plugin reads it.
+const uvBuildLatestRelease = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json"
+
+// fetchUvBuild reads url with the plugin's User-Agent and returns the body.
+func fetchUvBuild(t testing.TB, url string) []byte {
 	t.Helper()
-	osName := runtime.GOOS
-	if osName != "windows" {
-		osName = "linux"
-	}
-	url := "https://vault.vfox.dev/python/uv-build?os=" + osName + "&arch=x86_64"
 	request, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		t.Fatalf("build uv-build request: %v", err)
+		t.Fatalf("build request for %s: %v", url, err)
 	}
 	request.Header.Set("User-Agent", "vfox")
 	client := &http.Client{Timeout: 30 * time.Second}
 	response, err := client.Do(request)
 	if err != nil {
-		t.Fatalf("fetch uv-build index: %v", err)
+		t.Fatalf("fetch %s: %v", url, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		t.Fatalf("fetch uv-build index: HTTP %d", response.StatusCode)
+		t.Fatalf("fetch %s: HTTP %d", url, response.StatusCode)
 	}
-	var body struct {
-		Items []struct {
-			Implementation string `json:"implementation"`
-			Variant        string `json:"variant"`
-			Version        string `json:"version"`
-			Filename       string `json:"filename"`
-		} `json:"items"`
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read %s: %v", url, err)
 	}
-	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
-		t.Fatalf("decode uv-build index: %v", err)
+	return body
+}
+
+// NewestUvBuildVersion reads the latest python-build-standalone release, as the
+// plugin does, and returns the newest CPython 3.11 with an install_only archive
+// for x86_64 on this OS.
+func NewestUvBuildVersion(t testing.TB) string {
+	t.Helper()
+	platform := "-x86_64-unknown-linux-gnu-"
+	if runtime.GOOS == "windows" {
+		platform = "-x86_64-pc-windows-msvc-"
 	}
+	var release struct {
+		AssetURLPrefix string `json:"asset_url_prefix"`
+	}
+	if err := json.Unmarshal(fetchUvBuild(t, uvBuildLatestRelease), &release); err != nil {
+		t.Fatalf("decode %s: %v", uvBuildLatestRelease, err)
+	}
+	if !strings.HasPrefix(release.AssetURLPrefix, "https://") {
+		t.Fatalf("unexpected asset_url_prefix %q", release.AssetURLPrefix)
+	}
+	sums := fetchUvBuild(t, strings.TrimRight(release.AssetURLPrefix, "/")+"/SHA256SUMS")
 	best := ""
-	for _, item := range body.Items {
-		if item.Implementation != "cpython" || (item.Variant != "" && item.Variant != "default") {
+	for _, line := range strings.Split(string(sums), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
 			continue
 		}
-		if !strings.HasPrefix(item.Version, "3.11.") {
+		name := fields[1]
+		if !strings.HasPrefix(name, "cpython-3.11.") || !strings.Contains(name, platform+"install_only") {
 			continue
 		}
-		if !strings.HasSuffix(item.Filename, ".tar.gz") && !strings.HasSuffix(item.Filename, ".zip") {
+		if !strings.HasSuffix(name, ".tar.gz") {
 			continue
 		}
-		if best == "" || versionLess(best, item.Version) {
-			best = item.Version
+		version, _, found := strings.Cut(strings.TrimPrefix(name, "cpython-"), "+")
+		if !found {
+			continue
+		}
+		if best == "" || versionLess(best, version) {
+			best = version
 		}
 	}
 	if best == "" {
-		t.Fatalf("no CPython 3.11 uv-build archive for %s", osName)
+		t.Fatalf("no CPython 3.11 uv-build archive for %s", runtime.GOOS)
 	}
 	return best
 }

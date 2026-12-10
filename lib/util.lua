@@ -34,7 +34,11 @@ if VFOX_PYTHON_MIRROR and VFOX_PYTHON_MIRROR ~= "" then
 end
 
 local version_vault_url = "https://vault.vfox.dev/python/pyenv"
-local uv_build_vault_url = "https://vault.vfox.dev/python/uv-build"
+--- The python-build-standalone release the uv-build listing reads. The file is on the
+--- repository's latest-release branch and names the newest release and the URL its
+--- assets are under. Neither it nor SHA256SUMS goes through the GitHub API.
+local UV_BUILD_LATEST_RELEASE_URL =
+    "https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json"
 local UV_BUILD_GITHUB_RELEASE_PATTERN = "/releases/download/([^/]+)/([^/]+)$"
 local URL_ENCODED_DOT = "%%2[eE]"
 
@@ -709,15 +713,101 @@ local function getUvBuildPlatform()
     return osType, runtimeArch(), runtimeLibc(osType)
 end
 
-local function buildUvBuildUrl(osType, archType, libc)
-    if osType == nil or archType == nil or libc == nil then
-        osType, archType, libc = getUvBuildPlatform()
+--- Whether a word of an archive name starts its build part, which follows the
+--- platform: install_only, debug, pgo+lto, freethreaded+debug and the like. A name
+--- without one, such as a static debug archive, is not listed.
+local UV_BUILD_MARKERS = {
+    install_only = true,
+    install_only_stripped = true,
+    debug = true,
+    pgo = true,
+    ["pgo+lto"] = true,
+    lto = true,
+    noopt = true,
+}
+
+local function isUvBuildMarker(segment)
+    return UV_BUILD_MARKERS[segment] == true or string.sub(segment, 1, 12) == "freethreaded"
+end
+
+--- Reads a python-build-standalone archive name, such as
+--- cpython-3.13.18+20261208-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz,
+--- into its implementation, version, variant and platform. The platform is the
+--- part before the build words: the first word is the arch, and on Linux the word
+--- after "linux" is the libc (gnu, musl, gnueabihf). Returns nil for a name of
+--- another shape.
+local function parseUvBuildName(filename)
+    local stem = string.match(filename, "^(.+)%.tar%.gz$") or string.match(filename, "^(.+)%.tar%.zst$")
+    if stem == nil then
+        return nil
     end
-    local query = "?os=" .. osType .. "&arch=" .. archType
-    if libc ~= nil and libc ~= "" and libc ~= "none" then
-        query = query .. "&libc=" .. libc
+    local implementation, version, rest = string.match(stem, "^([%w_]+)%-(%d+%.%d+%.%d+%w*)%+%d%d%d%d%d%d%d%d%-(.+)$")
+    if implementation == nil then
+        return nil
     end
-    return uv_build_vault_url .. query
+
+    local segments = {}
+    for segment in string.gmatch(rest, "[^-]+") do
+        table.insert(segments, segment)
+    end
+    local marker = nil
+    for index, segment in ipairs(segments) do
+        if isUvBuildMarker(segment) then
+            marker = index
+            break
+        end
+    end
+    if marker == nil or marker == 1 then
+        return nil
+    end
+
+    local platform = { arch = segments[1] }
+    for index = 2, marker - 1 do
+        if segments[index] == "linux" then
+            if index + 1 > marker - 1 then
+                return nil
+            end
+            platform.os = "linux"
+            platform.libc = segments[index + 1]
+            break
+        elseif segments[index] == "darwin" then
+            platform.os = "darwin"
+        elseif segments[index] == "windows" then
+            platform.os = "windows"
+        end
+    end
+    if platform.os == nil then
+        return nil
+    end
+
+    local variant = "default"
+    for index = marker, #segments do
+        if string.sub(segments[index], 1, 12) == "freethreaded" then
+            variant = "freethreaded"
+        end
+    end
+
+    return {
+        implementation = implementation,
+        version = version,
+        variant = variant,
+        display_version = variant == "freethreaded" and version .. "t" or version,
+        platform = platform,
+    }
+end
+
+--- Whether a build is for the platform asked for. The arch must match exactly:
+--- x86_64_v2, v3 and v4 builds need CPU instructions an x86_64 machine may lack. The
+--- libc is compared on Linux only, where it is known.
+local function isUvBuildForPlatform(build, osType, archType, libc)
+    local platform = build.platform
+    if platform.os ~= osType or platform.arch ~= archType then
+        return false
+    end
+    if libc ~= nil and libc ~= "" and libc ~= "none" and platform.libc ~= libc then
+        return false
+    end
+    return true
 end
 
 local function uvBuildVersion(build)
@@ -852,9 +942,34 @@ local function retryAfterSeconds(resp)
     return nil
 end
 
---- Whether a decoded uv-build index has the list the plugin reads.
-local function isUvBuildIndex(value)
-    return type(value.items) == "table" or type(value.versions) == "table"
+--- Whether a decoded latest-release.json names the release and where its assets are.
+local function isUvBuildRelease(value)
+    return type(value.tag) == "string" and type(value.asset_url_prefix) == "string"
+end
+
+--- Reads a SHA256SUMS file: one "<sha256>  <file name>" line for each asset of the
+--- release. Any line of another shape makes the whole body unreadable, so an HTML page
+--- or an error message is treated as a failed request, not as a release with no builds.
+local function parseSha256Sums(body)
+    local entries = {}
+    for line in string.gmatch(body, "[^\n]+") do
+        line = string.gsub(line, "\r$", "")
+        if string.match(line, "%S") then
+            local sha256, filename = string.match(line, "^(%x+)%s+%*?(%S+)%s*$")
+            if sha256 == nil or string.len(sha256) ~= 64 then
+                return nil
+            end
+            table.insert(entries, { sha256 = string.lower(sha256), filename = filename })
+        end
+    end
+    if #entries == 0 then
+        return nil
+    end
+    return { entries = entries }
+end
+
+local function isSha256Sums(value)
+    return type(value.entries) == "table"
 end
 
 --- Whether a decoded pyenv index has the list the plugin reads.
@@ -881,11 +996,21 @@ function pauseBeforeIndexRetry(seconds)
     end
 end
 
---- Reads an index and decodes it. A transient failure is sent again: a transport error,
---- HTTP 429 or a 5xx, and a 200 whose body is not JSON or lacks the list the caller
---- reads, since a proxy or a captive portal can answer that way. Returns the decoded
---- index, or nil with the reason for the last failure and the number of attempts.
-local function readIndex(name, request, isIndex)
+local function decodeJson(body)
+    local ok, value = pcall(json.decode, body)
+    if ok and type(value) == "table" then
+        return value
+    end
+    return nil
+end
+
+--- Reads an index and decodes it, as JSON unless the caller gives another decoder. A
+--- transient failure is sent again: a transport error, HTTP 429 or a 5xx, and a 200
+--- whose body cannot be decoded or lacks the list the caller reads, since a proxy or a
+--- captive portal can answer that way. Returns the decoded index, or nil with the
+--- reason for the last failure and the number of attempts.
+local function readIndex(name, request, isIndex, decode)
+    decode = decode or decodeJson
     local attempts = 0
     while true do
         attempts = attempts + 1
@@ -895,8 +1020,8 @@ local function readIndex(name, request, isIndex)
             transient = true
             reason = "Status: none, Error: " .. tostring(err or "none")
         elseif resp.status_code == 200 then
-            local ok, value = pcall(json.decode, resp.body or "")
-            if ok and type(value) == "table" and isIndex(value) then
+            local value = decode(resp.body or "")
+            if value ~= nil and isIndex(value) then
                 return value, nil, attempts
             end
             transient = true
@@ -931,16 +1056,50 @@ local function readIndex(name, request, isIndex)
     end
 end
 
+--- The builds of the latest python-build-standalone release for a platform. The
+--- release comes from latest-release.json and the checksums from the release's
+--- SHA256SUMS, both from GitHub even when VFOX_PYTHON_UV_BUILD_MIRROR is set, so a
+--- mirror that serves other bytes fails the checksum. Either request is retried like
+--- any index and then raises.
 local function getUvBuilds(osType, archType, libc)
+    if osType == nil or archType == nil or libc == nil then
+        osType, archType, libc = getUvBuildPlatform()
+    end
     fixHeaders()
-    local index, reason, attempts = readIndex("uv-build index", {
-        url = buildUvBuildUrl(osType, archType, libc),
+    local release, reason, attempts = readIndex("uv-build index", {
+        url = UV_BUILD_LATEST_RELEASE_URL,
         headers = REQUEST_HEADERS,
-    }, isUvBuildIndex)
-    if index == nil then
+    }, isUvBuildRelease)
+    if release == nil then
         error("parsing uv-build release info failed" .. attemptsNote(attempts) .. ". " .. reason)
     end
-    return index.items or index.versions or {}
+    local prefix = trimTrailingSlash(release.asset_url_prefix)
+    if not isHttpsUrl(prefix) then
+        error("Invalid uv-build asset URL prefix: " .. prefix)
+    end
+
+    local sums
+    sums, reason, attempts = readIndex("uv-build checksums", {
+        url = prefix .. "/SHA256SUMS",
+        headers = REQUEST_HEADERS,
+    }, isSha256Sums, parseSha256Sums)
+    if sums == nil then
+        error("reading the uv-build SHA256SUMS failed" .. attemptsNote(attempts) .. ". " .. reason)
+    end
+
+    local builds = {}
+    for _, entry in ipairs(sums.entries) do
+        local build = parseUvBuildName(entry.filename)
+        if build ~= nil and isUvBuildForPlatform(build, osType, archType, libc) then
+            build.filename = entry.filename
+            -- GitHub's download URLs write the + of a name as %2B. The mirror path is
+            -- taken from this URL, so it keeps the form mirrors are asked for today.
+            build.url = prefix .. "/" .. (string.gsub(entry.filename, "%+", "%%2B"))
+            build.asset = { sha256 = entry.sha256 }
+            table.insert(builds, build)
+        end
+    end
+    return builds
 end
 
 --- The build the listing has for version, the one with the best asset priority,

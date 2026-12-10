@@ -63,10 +63,15 @@ architecture it does not cover, the install builds from source and prints a line
 saying so. On Linux, if the libc cannot be detected, the default mode builds from source
 too; set `VFOX_PYTHON_UV_LIBC` to use uv-build.
 
-The plugin asks `https://vault.vfox.dev/python/uv-build` for the builds of the
-running platform, architecture and libc, then hands vfox the archive URL and its
-SHA-256. vfox downloads and verifies the archive, unpacks it, and calls
-`PostInstall`:
+The plugin reads the latest python-build-standalone release from
+`https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json`,
+then that release's `SHA256SUMS`, a release download on GitHub. Neither request
+goes through the GitHub API. The archive names in `SHA256SUMS` give the version,
+platform, architecture and libc of each build; the plugin keeps the builds of the
+running machine, matching the architecture exactly, so an `x86_64_v2`, `v3` or
+`v4` build is never chosen for `x86_64`. It hands vfox the archive URL and the
+SHA-256 from `SHA256SUMS`. vfox downloads and verifies the archive, unpacks it,
+and calls `PostInstall`:
 
 - On Unix the shebang lines of the scripts in `bin` are repaired if they point
   at the temporary build directory.

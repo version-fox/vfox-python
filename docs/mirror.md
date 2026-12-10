@@ -59,10 +59,18 @@ becomes `<mirror>/<release>/<filename>`. For example:
 export VFOX_PYTHON_UV_BUILD_MIRROR=https://registry.npmmirror.com/-/binary/python-build-standalone/
 ```
 
-The plugin verifies each archive with the SHA-256 from the uv-build index before
-unpacking. A mirror that serves different bytes fails the install with
-`Checksum error`, which is the intended behaviour: change the index or the
+The plugin verifies each archive with the SHA-256 from the release's
+`SHA256SUMS` before unpacking. A mirror that serves different bytes fails the
+install with `Checksum error`, which is the intended behaviour: change the
 mirror, do not bypass the check.
+
+The mirror carries the archives only. Listing the versions and verifying them
+still need GitHub: `latest-release.json` comes from `raw.githubusercontent.com`
+and `SHA256SUMS` from `github.com`, even with `VFOX_PYTHON_UV_BUILD_MIRROR` set,
+so that the checksum never comes from the server that sends the archive. Where
+GitHub is blocked, reach it through `HTTPS_PROXY` (see [Proxies](#proxies)). When
+either file cannot be read, the request is retried like any index and the install
+then fails; it does not fall back to a source build.
 
 On Linux and macOS, when `VFOX_PYTHON_MIRROR` is not set, the default mode downloads
 every CPython archive the index lists through `VFOX_PYTHON_UV_BUILD_MIRROR`, or from
