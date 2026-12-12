@@ -1809,13 +1809,11 @@ local function ensurePyenvBranch()
         release, reason, attempts = readIndex("pyenv index", request, isPyenvRelease)
     end
     if release == nil then
-        error(
-            "could not read the latest pyenv release"
-                .. attemptsNote(attempts)
-                .. ". "
-                .. tostring(reason)
-                .. gitHubRateLimitNote(reason)
-        )
+        local detail = tostring(reason)
+        if string.find(detail, "Status: 403", 1, true) or string.find(detail, "Status: 429", 1, true) then
+            detail = detail .. ". Set GITHUB_TOKEN or GH_TOKEN to raise the GitHub API rate limit"
+        end
+        error("could not read the latest pyenv release" .. attemptsNote(attempts) .. ". " .. detail)
     end
     pyenvBranch = release.tag_name
 end
