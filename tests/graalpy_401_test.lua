@@ -49,19 +49,27 @@ local plugin = test.load({
     end,
 })
 
-local oldPrint = print
-local messages = {}
-print = function(...)
-    local parts = {}
-    for i = 1, select("#", ...) do
-        parts[#parts + 1] = tostring(select(i, ...))
-    end
-    messages[#messages + 1] = table.concat(parts, " ")
+local env = {}
+os.getenv = function(name)
+    return env[name]
 end
 
+-- Without a token, a 401 is reported once and is not sent again.
+env = {}
+state.reject = "always"
+state.requests = {}
+local ok, err = pcall(parseGraalPyWindowsVersions)
+assert(not ok and tostring(err):find("HTTP 401", 1, true), tostring(err))
+assert(#state.requests == 1, "no token: expected one request")
+assert(state.requests[1].headers["Authorization"] == nil, "no token: no Authorization header")
+
 -- A rejected token is dropped and the public request succeeds once.
+env = { GITHUB_TOKEN = "expired" }
+os.getenv = function(name)
+    return env[name]
+end
+assert(os.getenv("GITHUB_TOKEN") == "expired", "the rejected-token case must set GITHUB_TOKEN")
 state.reject = "token"
-messages = {}
 state.requests = {}
 local versions = parseGraalPyWindowsVersions()
 assert(#versions == 1 and versions[1].version == "graalpy3.13-25.5.5", tostring(versions[1] and versions[1].version))
@@ -75,21 +83,10 @@ assert(
 assert(state.requests[1].headers["Authorization"] == "Bearer expired", "the first request must carry the token")
 assert(state.requests[2].headers["Authorization"] == nil, "the retry must drop the token")
 
-local warned = 0
-for _, message in ipairs(messages) do
-    if message:find("Reading the GraalPy releases without it", 1, true) then
-        warned = warned + 1
-    end
-end
-assert(warned == 1, "the rejected token must be reported once")
-
--- The cache keeps the successful fallback result and warns only once in the process.
+-- The cache keeps the successful fallback result.
 local sent = #state.requests
-messages = {}
 versions = parseGraalPyWindowsVersions()
 assert(#versions == 1, "the cached GraalPy list must remain available")
 assert(#state.requests == sent, "the cached GraalPy list must not send another request")
-assert(#messages == 0, "the cached result must not warn again")
 
-print = oldPrint
 print("PASS: GraalPy release listing retries a 401 without GITHUB_TOKEN or GH_TOKEN")

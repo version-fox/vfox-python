@@ -17,6 +17,7 @@
 package windows
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -50,6 +51,15 @@ func TestContainerE2E(t *testing.T) {
 	}
 	if os.Getenv("VFOX_SKIP_CONTAINER_E2E") != "" {
 		t.Skip("container E2E disabled by VFOX_SKIP_CONTAINER_E2E")
+	}
+	dockerContext, cancelDockerCheck := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancelDockerCheck()
+	dockerOutput, err := exec.CommandContext(dockerContext, "docker", "info", "--format", "{{.ServerVersion}}").CombinedOutput()
+	if err != nil {
+		if dockerContext.Err() != nil {
+			t.Skipf("Docker engine check timed out, skipping container E2E\n%s", dockerOutput)
+		}
+		t.Skipf("Docker engine unavailable, skipping container E2E: %v\n%s", err, dockerOutput)
 	}
 
 	repoRoot := common.RepoRoot(t)
