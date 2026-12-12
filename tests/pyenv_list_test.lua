@@ -29,7 +29,10 @@ local tree = { { path = "patches", type = "tree" } }
 for i = 0, 1099 do
     table.insert(tree, { path = "3.4." .. i, type = "blob" })
 end
+table.insert(tree, { path = "pypy3.12-7.3.20", type = "blob" })
 table.insert(tree, { path = "pypy3.11-7.3.20", type = "blob" })
+table.insert(tree, { path = "pypy3.10-7.3.19", type = "blob" })
+table.insert(tree, { path = "pypy3.5-5.10.1", type = "blob" })
 table.insert(tree, { path = "stackless-3.7.5", type = "blob" })
 
 -- `reject` makes api.github.com answer 401: "token" only when Authorization is sent, as
@@ -75,21 +78,35 @@ end
 local function available()
     state.requests = {}
     local names = {}
-    for _, item in ipairs(plugin:Available({})) do
+    local listed = plugin:Available({})
+    for _, item in ipairs(listed) do
         names[item.version] = true
     end
-    return names
+    return names, listed
 end
 
 -- Every definition is listed, the ones after the first thousand too.
-local names = available()
+local names, listed = available()
 local count = 0
 for _ in pairs(names) do
     count = count + 1
 end
 assert(count == #tree - 1, "listed " .. count .. ", want " .. (#tree - 1))
+assert(names["pypy3.12-7.3.20"], "pypy3.12-7.3.20 must be listed")
 assert(names["pypy3.11-7.3.20"], "pypy3.11-7.3.20 comes after entry 1000 and must be listed")
+assert(names["pypy3.10-7.3.19"], "pypy3.10-7.3.19 must be listed")
+assert(names["pypy3.5-5.10.1"], "pypy3.5-5.10.1 must be listed")
 assert(names["stackless-3.7.5"], "stackless-3.7.5 must be listed")
+
+local pypyPositions = {}
+for index, item in ipairs(listed) do
+    if item.version:match("^pypy") then
+        pypyPositions[item.version] = index
+    end
+end
+assert(pypyPositions["pypy3.12-7.3.20"] < pypyPositions["pypy3.11-7.3.20"], "PyPy 3.12 must precede 3.11")
+assert(pypyPositions["pypy3.11-7.3.20"] < pypyPositions["pypy3.10-7.3.19"], "PyPy 3.11 must precede 3.10")
+assert(pypyPositions["pypy3.10-7.3.19"] < pypyPositions["pypy3.5-5.10.1"], "PyPy 3.10 must precede 3.5")
 assert(not names["patches"], "the patches directory is not a version")
 assert(#state.requests == 2, "two requests: the release and its tree")
 assert(state.requests[1].url == RELEASE and state.requests[2].url == TREE, state.requests[1].url)

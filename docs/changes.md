@@ -4,6 +4,15 @@
 
 ## Unreleased
 
+- uv-build now accepts 32-bit host names from vfox: `arm` is matched to `armv7`,
+  glibc armv7 builds use `gnueabihf` by default and `gnueabi` on soft-float hosts,
+  and Windows `386`/`x86` is matched to `i686`. These builds no longer fall through
+  to a source install merely because Go and python-build-standalone use different names.
+- The GraalPy release list is retried once without `GITHUB_TOKEN` or `GH_TOKEN`
+  when GitHub answers 401. The public release list remains available for expired or
+  unrelated tokens, and one warning reports the rejected token.
+- PyPy names in the pyenv list are ordered by the Python language release first:
+  PyPy 3.12, 3.11, 3.10 and 3.5 no longer drift to the top in release-number order.
 - The pyenv list no longer goes through `vault.vfox.dev`. The plugin asks the
   GitHub API for the tag of the latest pyenv release and then for the files of
   `plugins/python-build/share/python-build` at that tag, so the list is whole:

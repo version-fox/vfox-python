@@ -625,9 +625,12 @@ local function runtimeArch()
         return "x86_64"
     elseif archType == "arm64" or archType == "aarch64" then
         return "aarch64"
-    elseif archType == "armv7" or archType == "armv7l" then
+    elseif archType == "arm" or archType == "armv7" or archType == "armv7l" then
         return "armv7"
     elseif archType == "386" or archType == "i386" or archType == "x86" then
+        if runtimeOs() == "windows" then
+            return "i686"
+        end
         return "x86"
     end
     return archType
@@ -685,13 +688,74 @@ local function detectLibc(osType)
     return nil
 end
 
+--- Detect the Linux ARM float ABI where the host exposes it. python-build-standalone
+--- names armv7 builds for both gnueabi (soft float) and gnueabihf (hard float); a
+--- plain glibc detection otherwise says only gnu.
+local function detectArmFloatAbi()
+    local handle = io.popen("gcc -dumpmachine 2>/dev/null")
+    if handle then
+        local output = string.lower(handle:read("*a") or "")
+        handle:close()
+        if string.find(output, "gnueabihf", 1, true) then
+            return "gnueabihf"
+        elseif string.find(output, "gnueabi", 1, true) then
+            return "gnueabi"
+        end
+    end
+
+    handle = io.popen("readelf -A /bin/sh 2>/dev/null")
+    if handle then
+        local output = string.lower(handle:read("*a") or "")
+        handle:close()
+        if string.find(output, "tag_abi_vfp_args", 1, true) then
+            return "gnueabihf"
+        elseif string.find(output, "soft-float", 1, true) then
+            return "gnueabi"
+        end
+    end
+
+    local hardFloatLoaders = {
+        "/lib/ld-linux-armhf.so.3",
+        "/usr/arm-linux-gnueabihf/lib/ld-linux-armhf.so.3",
+    }
+    for _, path in ipairs(hardFloatLoaders) do
+        local file = io.open(path, "r")
+        if file then
+            file:close()
+            return "gnueabihf"
+        end
+    end
+
+    local softFloatLoaders = {
+        "/lib/ld-linux.so.3",
+        "/usr/arm-linux-gnueabi/lib/ld-linux.so.3",
+    }
+    for _, path in ipairs(softFloatLoaders) do
+        local file = io.open(path, "r")
+        if file then
+            file:close()
+            return "gnueabi"
+        end
+    end
+
+    -- Modern 32-bit ARM Linux distributions normally use the hard-float ABI.
+    return nil
+end
+
+local function normalizeUvBuildLibc(osType, archType, libc)
+    if osType == "linux" and archType == "armv7" and libc == "gnu" then
+        return detectArmFloatAbi() or "gnueabihf"
+    end
+    return libc
+end
+
 local function runtimeLibc(osType)
     local libc = detectLibc(osType)
     if libc ~= nil then
-        return libc
+        return normalizeUvBuildLibc(osType, runtimeArch(), libc)
     end
     print("Warning: Could not detect libc, using gnu as default. Set VFOX_PYTHON_UV_LIBC to override.")
-    return "gnu"
+    return normalizeUvBuildLibc(osType, runtimeArch(), "gnu")
 end
 
 local function isSetEnv(name)
@@ -1169,6 +1233,7 @@ local function findAutoUvBuild(version)
     if libc == nil then
         return nil, "the C library could not be detected; set VFOX_PYTHON_UV_LIBC to use uv-build"
     end
+    libc = normalizeUvBuildLibc(osType, archType, libc)
     local ok, builds = pcall(getUvBuilds, osType, archType, libc)
     if not ok then
         error(uvBuildAutoIndexError(builds))
@@ -1191,6 +1256,7 @@ function uvBuildAutoVersionSet()
     if libc == nil then
         return nil
     end
+    libc = normalizeUvBuildLibc(osType, archType, libc)
     local ok, builds = pcall(getUvBuilds, osType, archType, libc)
     if not ok then
         error(uvBuildAutoIndexError(builds))
@@ -1476,6 +1542,7 @@ function uvBuildAutoPreInstall(version)
 end
 
 local graalPyReleaseCaches = {}
+local graalPyRejectedTokenWarned = false
 
 --- Headers for a GitHub API request. GITHUB_TOKEN or GH_TOKEN, when set, is sent as a
 --- bearer token, which raises the anonymous rate limit.
@@ -1504,10 +1571,22 @@ local function getGraalPyReleases(suffix)
         return graalPyReleaseCaches[suffix]
     end
 
+    local headers = gitHubApiHeaders()
     local resp, err = http.get({
         url = GRAALPY_RELEASES_URL,
-        headers = gitHubApiHeaders(),
+        headers = headers,
     })
+    if resp ~= nil and resp.status_code == 401 and headers["Authorization"] ~= nil then
+        if not graalPyRejectedTokenWarned then
+            print("Warning: GitHub rejected GITHUB_TOKEN or GH_TOKEN. Reading the GraalPy releases without it.")
+            graalPyRejectedTokenWarned = true
+        end
+        headers["Authorization"] = nil
+        resp, err = http.get({
+            url = GRAALPY_RELEASES_URL,
+            headers = headers,
+        })
+    end
     if err ~= nil or resp == nil then
         error("Failed to list GraalPy releases: " .. tostring(err or "empty response"))
     end
@@ -1891,6 +1970,23 @@ function parseVersion()
 end
 
 function compare_versions(v1, v2)
+    local pypy1 = v1:match("^pypy(%d+%.%d+)%-")
+    local pypy2 = v2:match("^pypy(%d+%.%d+)%-")
+    if pypy1 and pypy2 then
+        local pythonOrder = python_version.compare(pypy1, pypy2)
+        if pythonOrder ~= 0 then
+            return pythonOrder
+        end
+        -- Once the language release matches, compare the PyPy implementation release too.
+        return python_version.compare(v1, v2)
+    end
+
+    -- Other named pyenv entries (GraalPy, Stackless, etc.) must not compare as if
+    -- their implementation prefix were a Python release number.
+    if not v1:match("^%d") or not v2:match("^%d") then
+        return python_version.compare(v1, v2)
+    end
+
     local v1_parts = {}
     for part in string.gmatch(v1, "[^.]+") do
         table.insert(v1_parts, tonumber(part))
