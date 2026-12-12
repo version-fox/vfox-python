@@ -608,6 +608,18 @@ function detect.find_all()
         if leftGraalPy ~= rightGraalPy then
             return not leftGraalPy
         end
+        if leftGraalPy and rightGraalPy then
+            local leftRelease = left.version:match("%-(%d+%.%d+%.%d+%.?%d*)%-")
+                or left.version:match("%-(%d+%.%d+%.%d+%.?%d*)$")
+            local rightRelease = right.version:match("%-(%d+%.%d+%.%d+%.?%d*)%-")
+                or right.version:match("%-(%d+%.%d+%.%d+%.?%d*)$")
+            if leftRelease and rightRelease then
+                local order = python_version.compare(leftRelease, rightRelease)
+                if order ~= 0 then
+                    return order > 0
+                end
+            end
+        end
         local order = python_version.compare(left.version, right.version)
         if order ~= 0 then
             return order > 0

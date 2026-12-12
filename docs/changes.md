@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- Hardened version and installation edge cases: `latest` now ignores pre-releases and
+  named implementations, GraalPy and linked-install lists sort by the real release,
+  uv/asdf platform suffixes do not leak into `.python-version` requests, and exact
+  source builds read the latest pyenv tag. Broken uv-build layouts now expose the
+  nested executable through `PATH`, PreUse refuses an install without `bin/python`,
+  and Unix build/diagnostic commands quote paths containing spaces or shell characters.
 - uv-build now accepts 32-bit host names from vfox: `arm` is matched to `armv7`,
   glibc armv7 builds use `gnueabihf` by default and `gnueabi` on soft-float hosts,
   and Windows `386`/`x86` is matched to `i686`. These builds no longer fall through

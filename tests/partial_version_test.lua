@@ -139,6 +139,15 @@ assert(python_version.newest_installed({ "3.13.2t", "3.13.1" }) == "3.13.1")
 assert(python_version.newest_installed({ "3.14.0a4", "3.13.1-system" }) == "3.13.1-system")
 assert(python_version.newest_installed({ "graalpy-24.2.0" }) == "graalpy-24.2.0")
 
+-- `latest` is a standard CPython release, never a pre-release or named implementation.
+local savedListed = listed
+listed = { "3.16.0a2", "graalpy-24.2.0" }
+local latestOk, latestErr = pcall(function()
+    return plugin:PreInstall({ version = "latest" })
+end)
+listed = savedListed
+assert(not latestOk and tostring(latestErr):find("No standard CPython release", 1, true), tostring(latestErr))
+
 -- PreInstall: a partial request reads the version list, an exact one does not.
 local before = reads
 local package = plugin:PreInstall({ version = "3.12" })
@@ -216,5 +225,8 @@ assert(not python_version.is_free_threaded("3.13.18"), "3.13.18 is not free-thre
 assert(not python_version.is_free_threaded("3.16.0a2"), "a pre-release is not free-threaded")
 assert(not python_version.is_free_threaded("graalpy-24.2.0"), "GraalPy is not free-threaded")
 assert(not python_version.is_free_threaded("3.16-dev"), "a snapshot is not free-threaded")
+assert(python_version.parse_request("cpython-3.12.8-linux-x86_64-gnu") == "3.12.8")
+assert(python_version.parse_request("cpython-3.12.8-darwin-aarch64-none") == "3.12.8")
+assert(python_version.parse_request("cpython-3.12.8-windows-x86_64-none") == "3.12.8")
 
 print("PASS: partial versions resolve in PreInstall and PreUse")

@@ -158,7 +158,10 @@ setRegisterEnv("off")
 assert(pep514.enabled() == false, "falsey registration setting must not enable registration")
 
 assert(pep514.tagFor("3.14.5", "amd64") == "3.14.5")
+assert(pep514.tagFor("3.14.5", "x64") == "3.14.5")
+assert(pep514.tagFor("3.14.5", "x86_64") == "3.14.5")
 assert(pep514.tagFor("3.14.5", "386") == "3.14.5-32")
+assert(pep514.tagFor("3.14.5", "i686") == "3.14.5-32")
 assert(pep514.tagFor("3.14.5", "arm64") == "3.14.5-arm64")
 assert(pep514.tagFor("3.14.0a4t", "amd64") == "3.14.0a4t")
 assert(pep514.tagFor("3.12.10+local", "amd64") == "3.12.10-local")
@@ -204,6 +207,16 @@ assert(valueOf(values, "DisplayName") == "GraalPy Community 24.2.0 (vfox)")
 assert(valueOf(values, "SysVersion") == "3.11")
 assert(valueOf(values, "ExecutablePath") == graalpyPrefix .. "\\bin\\python.exe")
 assert(valueOf(values, "WindowedExecutablePath") == nil, "GraalPy has no pythonw.exe")
+nestedExecutable = nil
+
+local graalpy25Root = "C:\\vfox\\v-graalpy-25.0.0"
+local graalpy25Prefix = graalpy25Root .. "\\graalpy-25.0.0-windows-amd64"
+nestedExecutable = graalpy25Prefix .. "\\bin\\python.exe"
+reset()
+setRegisterEnv("1")
+pep514.register({ sdkInfo = { python = { path = graalpy25Root, version = "graalpy-25.0.0" } } })
+values = literals(state.commands[1])
+assert(valueOf(values, "SysVersion") == "3.12", "GraalPy 25.0 uses Python 3.12")
 nestedExecutable = nil
 
 reset()

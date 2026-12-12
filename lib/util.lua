@@ -619,13 +619,46 @@ local function runtimeOs()
     return osType
 end
 
+local function normalizeWindowsArchType()
+    local archType = string.lower(RUNTIME.archType or "")
+    if archType == "amd64" or archType == "x64" or archType == "x86_64" then
+        return "amd64"
+    elseif archType == "386" or archType == "i386" or archType == "x86" or archType == "i686" then
+        return "386"
+    elseif archType == "arm64" or archType == "aarch64" then
+        return "arm64"
+    end
+    return archType
+end
+
+local function normalizeArmArchType()
+    local handle = io.popen("uname -m 2>/dev/null")
+    if handle then
+        local machine = string.lower(handle:read("*a") or "")
+        handle:close()
+        if string.find(machine, "armv7", 1, true) or string.find(machine, "armv7l", 1, true) then
+            return "armv7"
+        elseif string.find(machine, "armv6", 1, true) then
+            return "armv6"
+        elseif string.find(machine, "armv5", 1, true) then
+            return "armv5"
+        elseif string.find(machine, "armv8l", 1, true) or string.find(machine, "armv8", 1, true) then
+            return "armv7"
+        end
+    end
+    -- Do not guess that an unknown 32-bit ARM host is armv7-compatible.
+    return "arm"
+end
+
 local function runtimeArch()
     local archType = string.lower(RUNTIME.archType or "")
     if archType == "amd64" or archType == "x64" or archType == "x86_64" then
         return "x86_64"
     elseif archType == "arm64" or archType == "aarch64" then
         return "aarch64"
-    elseif archType == "arm" or archType == "armv7" or archType == "armv7l" then
+    elseif archType == "arm" then
+        return normalizeArmArchType()
+    elseif archType == "armv7" or archType == "armv7l" then
         return "armv7"
     elseif archType == "386" or archType == "i386" or archType == "x86" then
         if runtimeOs() == "windows" then
@@ -797,7 +830,16 @@ local UV_BUILD_MARKERS = {
 }
 
 local function isUvBuildMarker(segment)
-    return UV_BUILD_MARKERS[segment] == true or string.sub(segment, 1, 12) == "freethreaded"
+    if UV_BUILD_MARKERS[segment] == true or string.sub(segment, 1, 12) == "freethreaded" then
+        return true
+    end
+    -- PBS uses variant suffixes such as pgo-full, lto-full, noopt-full,
+    -- debug-full and freethreaded+pgo-full rather than only bare marker words.
+    return segment:match("^pgo%-") ~= nil
+        or segment:match("^pgo%+") ~= nil
+        or segment:match("^lto%-") ~= nil
+        or segment:match("^noopt%-") ~= nil
+        or segment:match("^debug%-") ~= nil
 end
 
 --- Reads a python-build-standalone archive name, such as
@@ -1552,10 +1594,16 @@ local function gitHubApiHeaders()
         ["User-Agent"] = REQUEST_HEADERS["User-Agent"],
         ["Accept"] = "application/vnd.github+json",
     }
-    local token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
+    local token = os.getenv("GITHUB_TOKEN")
     if token ~= nil then
         -- An env file saved with CRLF leaves a carriage return that makes the header invalid.
         token = token:match("^%s*(.-)%s*$")
+    end
+    if token == nil or token == "" then
+        token = os.getenv("GH_TOKEN")
+        if token ~= nil then
+            token = token:match("^%s*(.-)%s*$")
+        end
     end
     if token ~= nil and token ~= "" then
         headers["Authorization"] = "Bearer " .. token
@@ -1729,7 +1777,7 @@ function graalPyPreInstall(version)
 end
 
 function parseGraalPyWindowsVersions()
-    if RUNTIME.archType ~= "amd64" then
+    if normalizeWindowsArchType() ~= "amd64" then
         return {}
     end
 
@@ -1747,6 +1795,31 @@ end
 --- a failed install and clears an interrupted one before it runs again, so a Python
 --- already in the path was unpacked from an archive. Building over it would replace
 --- it without a word, so the build stops and says how to recover.
+local function ensurePyenvBranch()
+    if pyenvBranch ~= "" then
+        return
+    end
+
+    local headers = gitHubApiHeaders()
+    local request = { url = PYENV_LATEST_RELEASE_URL, headers = headers }
+    local release, reason, attempts = readIndex("pyenv index", request, isPyenvRelease)
+    if release == nil and headers["Authorization"] ~= nil and string.find(reason or "", "Status: 401", 1, true) then
+        print("Warning: GitHub rejected GITHUB_TOKEN or GH_TOKEN. Reading the pyenv release without it.")
+        headers["Authorization"] = nil
+        release, reason, attempts = readIndex("pyenv index", request, isPyenvRelease)
+    end
+    if release == nil then
+        error(
+            "could not read the latest pyenv release"
+                .. attemptsNote(attempts)
+                .. ". "
+                .. tostring(reason)
+                .. gitHubRateLimitNote(reason)
+        )
+    end
+    pyenvBranch = release.tag_name
+end
+
 local function uvBuildRejectUnpackedArchive(path, version)
     if pathExists(path .. "/bin/python") then
         error(
@@ -1766,21 +1839,26 @@ function linuxCompile(ctx)
     local path = sdkInfo.path
     local version = sdkInfo.version
     uvBuildRejectUnpackedArchive(path, version)
+    ensurePyenvBranch()
     local pyenv_url = "https://github.com/pyenv/pyenv.git"
     local dest_pyenv_path = ctx.rootPath .. "/pyenv"
     local branch = ""
     if pyenvBranch ~= "" then
-        branch = "--branch " .. pyenvBranch
+        branch = "--branch " .. shellQuote(pyenvBranch) .. " "
     end
     local status = os.execute(
-        "git -c advice.detachedHead=false clone --depth 1 " .. branch .. " " .. pyenv_url .. " " .. dest_pyenv_path
+        "git -c advice.detachedHead=false clone --depth 1 "
+            .. branch
+            .. shellQuote(pyenv_url)
+            .. " "
+            .. shellQuote(dest_pyenv_path)
     )
     if status ~= 0 then
         error("git clone failed")
     end
     local pyenv_build_path = dest_pyenv_path .. "/plugins/python-build/bin/python-build"
     print("Building python ...")
-    status = os.execute(pyenv_build_path .. " " .. version .. " " .. path)
+    status = os.execute(shellQuote(pyenv_build_path) .. " " .. shellQuote(version) .. " " .. shellQuote(path))
     if status ~= 0 then
         -- python-build only shows the tail of its log, which is ensurepip's
         -- traceback. The usual cause is a build dependency that is not installed:
@@ -1798,7 +1876,7 @@ function linuxCompile(ctx)
     fixShebangLines(path)
 
     print("Cleaning up ...")
-    status = os.execute("rm -rf " .. dest_pyenv_path)
+    status = os.execute("rm -rf " .. shellQuote(dest_pyenv_path))
     if status ~= 0 then
         error("remove build tool failed")
     end
@@ -1842,7 +1920,7 @@ end
 --- python.org publishes one, otherwise the MSI. Returns nil when it publishes
 --- neither, so PreInstall can stop before any download starts.
 function findWindowsInstaller(version)
-    local archType = RUNTIME.archType
+    local archType = normalizeWindowsArchType()
     local exeArchSuffix = ""
     local msiArchSuffix = ""
     if archType ~= "386" then
@@ -1897,7 +1975,7 @@ function parseWindowsVersions()
     if resp.status_code ~= 200 then
         error("Failed to list Windows Python installers: HTTP " .. tostring(resp.status_code))
     end
-    local arch = RUNTIME.archType
+    local arch = normalizeWindowsArchType()
     if arch ~= "amd64" and arch ~= "386" and arch ~= "arm64" then
         error("Unsupported Windows Python architecture: " .. tostring(arch))
     end
@@ -1938,12 +2016,13 @@ function parseVersion()
         url = PYTHON_URL,
         headers = REQUEST_HEADERS,
     })
-    if err ~= nil or resp.status_code ~= 200 then
-        error("paring release info failed." .. err)
+    if err ~= nil or resp == nil or resp.status_code ~= 200 then
+        local detail = err or (resp and resp.status_code) or "empty response"
+        error("paring release info failed. " .. tostring(detail))
     end
     local result = {}
     html.parse(resp.body):find("a"):each(function(i, selection)
-        local href = selection:attr("href")
+        local href = selection:attr("href") or ""
         local sn = string.match(href, "^%d")
         local es = string.match(href, "/$")
         if sn and es then
@@ -1970,6 +2049,27 @@ function parseVersion()
 end
 
 function compare_versions(v1, v2)
+    local graal1 = parseGraalPyVersion(v1)
+    local graal2 = parseGraalPyVersion(v2)
+    if graal1 and graal2 then
+        local releaseOrder = python_version.compare(graal1.release, graal2.release)
+        if releaseOrder ~= 0 then
+            return releaseOrder
+        end
+        if graal1.pythonMinor and graal2.pythonMinor then
+            local minorOrder = python_version.compare(graal1.pythonMinor, graal2.pythonMinor)
+            if minorOrder ~= 0 then
+                return minorOrder
+            end
+        elseif graal1.pythonMinor ~= graal2.pythonMinor then
+            return graal1.pythonMinor and 1 or -1
+        end
+        if graal1.community ~= graal2.community then
+            return graal1.community and 1 or -1
+        end
+        return v1 > v2 and 1 or (v1 < v2 and -1 or 0)
+    end
+
     local pypy1 = v1:match("^pypy(%d+%.%d+)%-")
     local pypy2 = v2:match("^pypy(%d+%.%d+)%-")
     if pypy1 and pypy2 then
@@ -2070,6 +2170,14 @@ local function getPyenvVersions()
         url = string.format(PYENV_DEFINITIONS_URL, release.tag_name),
         headers = headers,
     }, isPyenvDefinitions)
+    if tree == nil and headers["Authorization"] ~= nil and string.find(reason or "", "Status: 401", 1, true) then
+        print("Warning: GitHub rejected GITHUB_TOKEN or GH_TOKEN. Reading the pyenv list without it.")
+        headers["Authorization"] = nil
+        tree, reason, attempts = readIndex("pyenv definitions", {
+            url = string.format(PYENV_DEFINITIONS_URL, release.tag_name),
+            headers = headers,
+        }, isPyenvDefinitions)
+    end
     if tree == nil then
         error(
             "reading the pyenv definitions failed"
@@ -2207,7 +2315,7 @@ function fixShebangForVersion(installPath, version)
     binDirCheck:close()
 
     -- Use find command to get all files in bin directory (macOS compatible)
-    local findCmd = "find " .. binPath .. " -type f -perm +111 2>/dev/null"
+    local findCmd = "find " .. shellQuote(binPath) .. " -type f -perm +111 2>/dev/null"
     local findResult = io.popen(findCmd)
     if not findResult then
         print("Could not scan bin directory, skipping shebang fix")
@@ -2296,7 +2404,7 @@ function fixSingleShebang(filePath, newPythonPath)
     file:close()
 
     -- Preserve executable permissions
-    local chmodResult = os.execute("chmod +x " .. filePath)
+    local chmodResult = os.execute("chmod +x " .. shellQuote(filePath))
     if chmodResult ~= 0 then
         print("Warning: Could not set executable permissions on: " .. filePath)
     end
@@ -2382,7 +2490,7 @@ function checkPythonHealth(installPath, version)
             end
 
             -- Check if script is executable
-            local execCheck = os.execute("test -x " .. scriptPath .. " 2>/dev/null")
+            local execCheck = os.execute("test -x " .. shellQuote(scriptPath) .. " 2>/dev/null")
             scriptInfo.executable = (execCheck == 0)
             if not scriptInfo.executable then
                 problemCount = problemCount + 1

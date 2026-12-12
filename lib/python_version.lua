@@ -113,6 +113,11 @@ function python_version.parse_request(text)
         return release
     end
 
+    value = value:gsub("%-linux%-.*$", "")
+    value = value:gsub("%-darwin%-.*$", "")
+    value = value:gsub("%-macos%-.*$", "")
+    value = value:gsub("%-windows%-.*$", "")
+
     if not value:match("^%d") then
         return nil
     end

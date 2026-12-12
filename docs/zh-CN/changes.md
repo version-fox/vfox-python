@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- 加固版本与安装边界：`latest` 不再选中预发布版或命名实现；GraalPy 与链接安装按真实发布版本排序；uv/asdf 平台后缀不会泄漏进 `.python-version` 请求；精确源码安装会读取最新 pyenv tag。uv-build 的嵌套安装目录现在会正确加入 `PATH`，`PreUse` 会拒绝缺少 `bin/python` 的损坏安装，Unix 构建和诊断命令会引用含空格或 shell 字符的路径。
 - uv-build 现在会识别 vfox 报出的 32 位主机名：将 `arm` 匹配为 `armv7`，glibc armv7 构建默认使用 `gnueabihf`，软浮点主机使用 `gnueabi`，Windows 的 `386`/`x86` 匹配为 `i686`。Go 与 python-build-standalone 使用不同名字时，不再因此回退到源码构建。
 - GitHub 对 GraalPy 发布列表以 401 响应时，插件会再请求一次并去掉 `GITHUB_TOKEN` 或 `GH_TOKEN`。过期或不适用的令牌不会再隐藏公开发布列表，并且只报告一次被拒绝的令牌警告。
 - pyenv 列表中的 PyPy 名字现在先按 Python 语言版本排序：PyPy 3.12、3.11、3.10 和 3.5 不再按实现的版本号依次漂到最前面。

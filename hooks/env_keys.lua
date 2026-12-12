@@ -20,9 +20,9 @@ function PLUGIN:EnvKeys(ctx)
         or ""
 
     if RUNTIME.osType == "windows" then
+        local prefix = resolvePythonInstallPath(mainPath, version)
         if isGraalPyVersion(version) then
             -- GraalPy keeps python.exe under bin, like a Unix prefix.
-            local prefix = resolvePythonInstallPath(mainPath, version)
             return {
                 {
                     key = "PATH",
@@ -37,18 +37,15 @@ function PLUGIN:EnvKeys(ctx)
         return {
             {
                 key = "PATH",
-                value = mainPath,
+                value = prefix,
             },
             {
                 key = "PATH",
-                value = mainPath .. "\\Scripts",
+                value = prefix .. "\\Scripts",
             },
         }
     else
-        local prefix = mainPath
-        if isGraalPyVersion(version) then
-            prefix = resolvePythonInstallPath(mainPath, version)
-        end
+        local prefix = resolvePythonInstallPath(mainPath, version)
         return {
             {
                 key = "PATH",

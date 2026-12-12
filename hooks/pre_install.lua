@@ -45,7 +45,7 @@ end
 --- installed only when a request names it.
 local function latestVersion(list)
     for _, item in ipairs(list) do
-        if not python_version.is_free_threaded(item.version) then
+        if python_version.is_plain(item.version) then
             return item.version
         end
     end

@@ -285,7 +285,17 @@ assert(windowsPackage.sha256 == string.rep("7", 64), tostring(windowsPackage.sha
 
 -- Go reports 32-bit ARM Linux as "arm" and 32-bit Windows as "386". Map those
 -- names to the armv7 and i686 builds python-build-standalone publishes.
-io.popen = function()
+io.popen = function(command)
+    if command == "uname -m 2>/dev/null" then
+        return {
+            read = function()
+                return "armv7l"
+            end,
+            close = function()
+                return 0
+            end,
+        }
+    end
     return nil
 end
 RUNTIME.osType, RUNTIME.archType, OS_TYPE = "linux", "arm", "linux"
@@ -302,6 +312,25 @@ reset()
 package = plugin:PreInstall({ version = "3.12.16" })
 assert(string.find(package.url, "-armv7-unknown-linux-gnueabi-", 1, true), package.url)
 assert(package.sha256 == string.rep("9", 64), tostring(package.sha256))
+
+-- An unknown or older 32-bit ARM host must not be guessed to be armv7.
+io.popen = function(command)
+    if command == "uname -m 2>/dev/null" then
+        return {
+            read = function()
+                return "armv6l"
+            end,
+            close = function()
+                return 0
+            end,
+        }
+    end
+    return nil
+end
+ok, err = pcall(function()
+    plugin:PreInstall({ version = "3.12.16" })
+end)
+assert(not ok and tostring(err):find("/armv6/", 1, true), tostring(err))
 
 RUNTIME.osType, RUNTIME.archType, OS_TYPE = "windows", "386", "windows"
 env = { VFOX_PYTHON_USE_UV_BUILD = "1", VFOX_PYTHON_UV_LIBC = "gnu" }
@@ -419,6 +448,14 @@ local root = "/home/test/.vfox"
 local function installPath(version)
     return root .. "/cache/python/v-" .. version .. "/python-" .. version
 end
+
+-- EnvKeys must follow uv-build archives that unpack one level below the SDK root.
+local nestedRoot = installPath("3.12.16")
+local nestedPrefix = nestedRoot .. "/python-3.12.16"
+present[nestedPrefix .. "/bin"] = true
+local envKeys = plugin:EnvKeys({ path = nestedRoot, main = { version = "3.12.16" } })
+present[nestedPrefix .. "/bin"] = nil
+assert(envKeys[1].value == nestedPrefix .. "/bin", tostring(envKeys[1].value))
 
 local function postInstall(version, note)
     calls = {}

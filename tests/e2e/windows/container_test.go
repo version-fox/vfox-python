@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -54,12 +55,15 @@ func TestContainerE2E(t *testing.T) {
 	}
 	dockerContext, cancelDockerCheck := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancelDockerCheck()
-	dockerOutput, err := exec.CommandContext(dockerContext, "docker", "info", "--format", "{{.ServerVersion}}").CombinedOutput()
+	dockerOutput, err := exec.CommandContext(dockerContext, "docker", "info", "--format", "{{.OSType}}").CombinedOutput()
 	if err != nil {
 		if dockerContext.Err() != nil {
 			t.Skipf("Docker engine check timed out, skipping container E2E\n%s", dockerOutput)
 		}
 		t.Skipf("Docker engine unavailable, skipping container E2E: %v\n%s", err, dockerOutput)
+	}
+	if !strings.EqualFold(strings.TrimSpace(string(dockerOutput)), "windows") {
+		t.Skipf("Docker engine is not running Windows containers, skipping container E2E: %s", strings.TrimSpace(string(dockerOutput)))
 	}
 
 	repoRoot := common.RepoRoot(t)
