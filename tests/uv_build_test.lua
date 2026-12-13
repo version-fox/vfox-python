@@ -33,6 +33,10 @@ local assets = {
     asset("cpython-3.12.8+20241016-x86_64-unknown-linux-musl-install_only.tar.gz", "a"),
     asset("cpython-3.12.8+20241016-x86_64-unknown-linux-musl-install_only_stripped.tar.gz", "b"),
     asset("cpython-3.12.8+20241016-x86_64-unknown-linux-musl-pgo+lto-full.tar.zst", "a"),
+    asset("cpython-3.12.8+20241016-x86_64-unknown-linux-musl-pgo-full.tar.zst", "a"),
+    asset("cpython-3.12.8+20241016-x86_64-unknown-linux-musl-lto-full.tar.zst", "a"),
+    asset("cpython-3.12.8+20241016-x86_64-unknown-linux-musl-noopt-full.tar.zst", "a"),
+    asset("cpython-3.12.8+20241016-x86_64-unknown-linux-musl-debug-full.tar.zst", "a"),
     asset("cpython-3.13.1+20241016-x86_64-unknown-linux-musl-freethreaded-install_only_stripped.tar.gz", "c"),
     -- Another implementation is not listed.
     asset("pypy-3.10.14+20241016-x86_64-unknown-linux-musl-install_only.tar.gz", "d"),

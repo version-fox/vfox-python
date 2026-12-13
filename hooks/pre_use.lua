@@ -77,12 +77,13 @@ function PLUGIN:PreUse(ctx)
 
     -- Without a bin directory there is nothing to run. Switching anyway printed
     -- "Now using" for a broken install (issue #642), so stop and say how to fix it.
-    if not healthReport.binDirExists then
+    if not healthReport.binDirExists or not healthReport.pythonExists then
+        local problem = healthReport.problemsFound[1] or "Python executable not found"
         error(
             "Python "
                 .. version
                 .. " is not installed correctly: "
-                .. healthReport.problemsFound[1]
+                .. problem
                 .. ". Run `vfox uninstall python@"
                 .. version
                 .. "` and then `vfox install python@"

@@ -29,11 +29,16 @@ local tree = { { path = "patches", type = "tree" } }
 for i = 0, 1099 do
     table.insert(tree, { path = "3.4." .. i, type = "blob" })
 end
+table.insert(tree, { path = "pypy3.12-7.3.20", type = "blob" })
 table.insert(tree, { path = "pypy3.11-7.3.20", type = "blob" })
+table.insert(tree, { path = "pypy3.10-7.3.19", type = "blob" })
+table.insert(tree, { path = "pypy3.5-5.10.1", type = "blob" })
+table.insert(tree, { path = "graalpy3.13-25.5.5", type = "blob" })
+table.insert(tree, { path = "graalpy-24.2.0", type = "blob" })
 table.insert(tree, { path = "stackless-3.7.5", type = "blob" })
 
 -- `reject` makes api.github.com answer 401: "token" only when Authorization is sent, as
--- for an expired token, and "always" to every request.
+-- for an expired token, "tree" only for the definitions request, and "always" to every request.
 local state = { tag = "v2.9.0", requests = {}, reject = nil }
 local env = { VFOX_PYTHON_USE_UV_BUILD = "0" }
 
@@ -44,7 +49,11 @@ local plugin = test.load({
     http = function(request)
         table.insert(state.requests, request)
         local sent = request.headers ~= nil and request.headers["Authorization"] ~= nil
-        if state.reject == "always" or (state.reject == "token" and sent) then
+        if
+            state.reject == "always"
+            or (state.reject == "token" and sent)
+            or (state.reject == "tree" and sent and request.url == TREE)
+        then
             return { status_code = 401, body = '{"message":"Bad credentials"}' }
         end
         if request.url == RELEASE then
@@ -75,21 +84,47 @@ end
 local function available()
     state.requests = {}
     local names = {}
-    for _, item in ipairs(plugin:Available({})) do
+    local listed = plugin:Available({})
+    for _, item in ipairs(listed) do
         names[item.version] = true
     end
-    return names
+    return names, listed
 end
 
 -- Every definition is listed, the ones after the first thousand too.
-local names = available()
+local names, listed = available()
 local count = 0
 for _ in pairs(names) do
     count = count + 1
 end
 assert(count == #tree - 1, "listed " .. count .. ", want " .. (#tree - 1))
+assert(names["pypy3.12-7.3.20"], "pypy3.12-7.3.20 must be listed")
 assert(names["pypy3.11-7.3.20"], "pypy3.11-7.3.20 comes after entry 1000 and must be listed")
+assert(names["pypy3.10-7.3.19"], "pypy3.10-7.3.19 must be listed")
+assert(names["pypy3.5-5.10.1"], "pypy3.5-5.10.1 must be listed")
+assert(names["graalpy3.13-25.5.5"], "graalpy3.13-25.5.5 must be listed")
+assert(names["graalpy-24.2.0"], "graalpy-24.2.0 must be listed")
 assert(names["stackless-3.7.5"], "stackless-3.7.5 must be listed")
+
+local pypyPositions = {}
+for index, item in ipairs(listed) do
+    if item.version:match("^pypy") then
+        pypyPositions[item.version] = index
+    end
+end
+assert(pypyPositions["pypy3.12-7.3.20"] < pypyPositions["pypy3.11-7.3.20"], "PyPy 3.12 must precede 3.11")
+assert(pypyPositions["pypy3.11-7.3.20"] < pypyPositions["pypy3.10-7.3.19"], "PyPy 3.11 must precede 3.10")
+assert(pypyPositions["pypy3.10-7.3.19"] < pypyPositions["pypy3.5-5.10.1"], "PyPy 3.10 must precede 3.5")
+
+local graal25Index, graal24Index
+for index, item in ipairs(listed) do
+    if item.version == "graalpy3.13-25.5.5" then
+        graal25Index = index
+    elseif item.version == "graalpy-24.2.0" then
+        graal24Index = index
+    end
+end
+assert(graal25Index and graal24Index and graal25Index < graal24Index, "GraalPy 25.5.5 must precede 24.2.0")
 assert(not names["patches"], "the patches directory is not a version")
 assert(#state.requests == 2, "two requests: the release and its tree")
 assert(state.requests[1].url == RELEASE and state.requests[2].url == TREE, state.requests[1].url)
@@ -109,6 +144,17 @@ env = { VFOX_PYTHON_USE_UV_BUILD = "0", GH_TOKEN = "token-b" }
 available()
 for _, request in ipairs(state.requests) do
     assert(request.headers["Authorization"] == "Bearer token-b", tostring(request.headers["Authorization"]))
+end
+-- An empty GITHUB_TOKEN must not hide a valid GH_TOKEN.
+env = { VFOX_PYTHON_USE_UV_BUILD = "0", GITHUB_TOKEN = "", GH_TOKEN = "token-c" }
+available()
+for _, request in ipairs(state.requests) do
+    assert(request.headers["Authorization"] == "Bearer token-c", tostring(request.headers["Authorization"]))
+end
+env = { VFOX_PYTHON_USE_UV_BUILD = "0", GITHUB_TOKEN = " \r", GH_TOKEN = "token-d" }
+available()
+for _, request in ipairs(state.requests) do
+    assert(request.headers["Authorization"] == "Bearer token-d", tostring(request.headers["Authorization"]))
 end
 
 -- A token read from an env file saved with CRLF is sent without the carriage return,
@@ -149,6 +195,25 @@ for _, message in ipairs(messages) do
 end
 assert(warned == 1, "the rejected token is reported once: " .. table.concat(messages, " | "))
 
+-- The release endpoint may accept the token while only the definitions tree rejects it.
+-- The same public fallback must drop Authorization for the tree and try once more.
+env = { VFOX_PYTHON_USE_UV_BUILD = "0", GITHUB_TOKEN = "expired" }
+state.reject = "tree"
+messages = {}
+names = available()
+assert(names["pypy3.11-7.3.20"], "a tree-only 401 must not hide the pyenv list")
+assert(#state.requests == 3, "release accepted, definitions with token rejected, definitions retried without it")
+assert(state.requests[1].url == RELEASE and state.requests[1].headers["Authorization"] == "Bearer expired")
+assert(state.requests[2].url == TREE and state.requests[2].headers["Authorization"] == "Bearer expired")
+assert(state.requests[3].url == TREE and state.requests[3].headers["Authorization"] == nil)
+warned = 0
+for _, message in ipairs(messages) do
+    if message == REJECTED then
+        warned = warned + 1
+    end
+end
+assert(warned == 1, "a tree-only 401 is reported once: " .. table.concat(messages, " | "))
+
 -- Without a token there is nothing to drop: a 401 is not sent again and the list fails.
 env = { VFOX_PYTHON_USE_UV_BUILD = "0" }
 state.reject = "always"
@@ -169,11 +234,21 @@ os.execute = function(command)
     return 1
 end
 ok, err = pcall(linuxCompile, {
-    rootPath = "/home/test/.vfox",
-    sdkInfo = { python = { path = "/home/test/.vfox/cache/python/v-3.4.0/python-3.4.0", version = "3.4.0" } },
+    rootPath = "/home/test/vfox python & test/.vfox",
+    sdkInfo = {
+        python = { path = "/home/test/vfox python & test/.vfox/cache/python/v-3.4.0/python-3.4.0", version = "3.4.0" },
+    },
 })
 assert(not ok and tostring(err):find("git clone failed", 1, true), tostring(err))
-assert(string.find(commands[1], "--branch v2.9.0 https://github.com/pyenv/pyenv.git", 1, true), commands[1])
+assert(
+    string.find(
+        commands[1],
+        "--branch 'v2.9.0' 'https://github.com/pyenv/pyenv.git' '/home/test/vfox python & test/.vfox/pyenv'",
+        1,
+        true
+    ),
+    commands[1]
+)
 
 -- The tag goes into a URL and a shell command, so a tag that is not a plain name is
 -- not taken: the release is read again, and the list then fails.

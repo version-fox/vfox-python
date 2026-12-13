@@ -59,4 +59,35 @@ assert(tostring(err):find("is not installed correctly", 1, true), tostring(err))
 assert(tostring(err):find("Bin directory not found", 1, true), tostring(err))
 assert(tostring(err):find("vfox install python@3.12.13", 1, true), tostring(err))
 
-print("PASS: PreUse refuses a Python install with no bin directory")
+-- A bin directory can exist after a partial/failed archive install while the
+-- interpreter itself is missing. It must be rejected just like a missing bin dir.
+local brokenPath = "/broken-vfox-test/cache/python/v-3.12.13"
+io.open = function(path, mode)
+    if mode == "r" and path == brokenPath .. "/bin" then
+        return {
+            close = function()
+                return true
+            end,
+        }
+    end
+    return nil
+end
+ok, err = pcall(function()
+    return plugin:PreUse({
+        version = "3.12.13",
+        previousVersion = "",
+        scope = "global",
+        cwd = "/home/test",
+        installedSdks = {
+            ["3.12.13"] = {
+                name = "python",
+                version = "3.12.13",
+                path = brokenPath,
+            },
+        },
+    })
+end)
+assert(not ok, "a Python with bin but no interpreter must not be selected")
+assert(tostring(err):find("Python executable not found", 1, true), tostring(err))
+
+print("PASS: PreUse refuses a Python install with no bin directory or interpreter")

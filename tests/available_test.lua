@@ -119,10 +119,8 @@ local function listing(arch, expected)
         assert(result[i].version == version, result[i].version)
     end
     assert(requests("https://www.python.org/downloads/windows/") == 1, "one python.org request")
-    assert(
-        requests(GRAALPY_URL) == (arch == "amd64" and 1 or 0),
-        "GraalPy requests: " .. tostring(requests(GRAALPY_URL))
-    )
+    local graalRequests = arch == "amd64" and 1 or 0
+    assert(requests(GRAALPY_URL) == graalRequests, "GraalPy requests: " .. tostring(requests(GRAALPY_URL)))
 end
 
 listing("amd64", {
@@ -135,6 +133,16 @@ listing("amd64", {
     "graalpy3.13-community-25.5.5",
 })
 listing("386", { "3.12.8", "3.4.4" })
+listing("i686", { "3.12.8", "3.4.4" })
+listing("x64", {
+    "3.12.8",
+    "3.11.9",
+    "3.4.4",
+    "graalpy-24.2.0",
+    "graalpy-community-24.2.0",
+    "graalpy3.13-25.5.5",
+    "graalpy3.13-community-25.5.5",
+})
 listing("arm64", { "3.11.9" })
 
 local function fails(expected)

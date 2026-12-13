@@ -23,7 +23,7 @@ local plugin = test.load({
     arch = "amd64",
     env = {
         HOME = "/home/test",
-        PATH = "/usr/local/bin:/usr/bin:/opt/graalpy-24.2.0/bin:/opt/graalpy-community-24.2.0/bin:/home/test/.vfox/sdks/python/v-3.12.9/bin:/home/test/project/.venv/bin",
+        PATH = "/usr/local/bin:/usr/bin:/opt/graalpy-24.2.0/bin:/opt/graalpy-community-24.2.0/bin:/opt/graalpy3.13-25.5.5/bin:/home/test/.vfox/sdks/python/v-3.12.9/bin:/home/test/project/.venv/bin",
         VFOX_HOME = "/home/test/.vfox",
         XDG_DATA_HOME = false,
         -- GitHub Actions passes empty strings for unset values; the default
@@ -110,6 +110,16 @@ local outputs = {
         "BASE_PREFIX_HEX=" .. hex("/opt/graalpy-community-24.2.0"),
         "EXECUTABLE_HEX=" .. hex("/opt/graalpy-community-24.2.0/bin/python3"),
     },
+    ["/opt/graalpy3.13-25.5.5/bin/python3"] = {
+        "VERSION=3.13.7",
+        "IMPLEMENTATION=GraalVM",
+        "GRAALPY_VERSION=25.5.5",
+        "GRAALPY_EDITION=oracle",
+        "ABIFLAGS=",
+        "PREFIX_HEX=" .. hex("/opt/graalpy3.13-25.5.5"),
+        "BASE_PREFIX_HEX=" .. hex("/opt/graalpy3.13-25.5.5"),
+        "EXECUTABLE_HEX=" .. hex("/opt/graalpy3.13-25.5.5/bin/python3"),
+    },
     ["/home/test/.vfox/sdks/python/v-3.12.9/bin/python3"] = install(
         "/home/test/.vfox/sdks/python/v-3.12.9/bin/python3",
         "3.12.9",
@@ -126,6 +136,7 @@ local outputs = {
 
 files["/opt/graalpy-24.2.0/bin/python3"] = true
 files["/opt/graalpy-community-24.2.0/bin/python3"] = true
+files["/opt/graalpy3.13-25.5.5/bin/python3"] = true
 
 listings[uv] = {
     "cpython-3.13.1-linux-x86_64-gnu",
@@ -179,7 +190,7 @@ io.popen = function(command, mode)
 end
 
 local found = plugin:Detect({})
-assert(#found == 8, tostring(#found))
+assert(#found == 9, tostring(#found))
 local by_version = {}
 for _, item in ipairs(found) do
     by_version[item.version] = item
@@ -194,6 +205,28 @@ assert(by_version["3.11.9-pyenv"].path == "/home/test/.pyenv/versions/3.11.9")
 assert(by_version["3.10.14-conda"].path == "/opt/conda")
 assert(by_version["graalpy-24.2.0-opt"].path == "/opt/graalpy-24.2.0")
 assert(by_version["graalpy-community-24.2.0-opt"].path == "/opt/graalpy-community-24.2.0")
+assert(by_version["graalpy3.13-25.5.5-opt"].path == "/opt/graalpy3.13-25.5.5")
+local graal25Index, graal24Index
+for index, item in ipairs(found) do
+    if item.version == "graalpy3.13-25.5.5-opt" then
+        graal25Index = index
+    elseif item.version == "graalpy-24.2.0-opt" then
+        graal24Index = index
+    end
+end
+local foundNames = {}
+for _, item in ipairs(found) do
+    foundNames[#foundNames + 1] = item.version
+end
+assert(
+    graal25Index and graal24Index and graal25Index < graal24Index,
+    "GraalPy 25.5.5 must sort before 24.2.0, indexes 25="
+        .. tostring(graal25Index)
+        .. " 24="
+        .. tostring(graal24Index)
+        .. " order="
+        .. table.concat(foundNames, " ")
+)
 
 -- The vfox-managed interpreter on PATH and the project virtual environment
 -- must not be adopted. The vfox path would have been named 3.12.9-system and

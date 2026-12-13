@@ -39,7 +39,14 @@ end
 
 local function architectureSuffix(archType)
     local arch = string.lower(archType or "")
-    if arch == "386" or arch == "i386" or arch == "x86" then
+    if arch == "amd64" or arch == "x64" or arch == "x86_64" then
+        arch = "amd64"
+    elseif arch == "386" or arch == "i386" or arch == "x86" or arch == "i686" then
+        arch = "386"
+    elseif arch == "arm64" or arch == "aarch64" then
+        arch = "arm64"
+    end
+    if arch == "386" then
         return "-32"
     elseif arch == "arm64" or arch == "aarch64" then
         return "-arm64"
@@ -59,7 +66,7 @@ end
 
 local function sysArchitecture(archType)
     local arch = string.lower(archType or "")
-    if arch == "386" or arch == "i386" or arch == "x86" then
+    if arch == "386" or arch == "i386" or arch == "x86" or arch == "i686" then
         return "32bit"
     end
     return "64bit"
@@ -121,7 +128,13 @@ local function graalPySysVersion(version)
         return parsed.pythonMinor
     end
     local major = tonumber(parsed.release:match("^(%d+)"))
-    if major == 25 or major == 24 then
+    if major == 25 then
+        local minor = tonumber(parsed.release:match("^25%.(%d+)"))
+        if minor == 0 then
+            return "3.12"
+        end
+        return "3.13"
+    elseif major == 24 then
         return "3.11"
     elseif major == 23 then
         return "3.10"
