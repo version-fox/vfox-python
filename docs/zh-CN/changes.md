@@ -2,7 +2,7 @@
 
 [中文](changes.md) | [English](../changes.md)
 
-## 未发布
+## 0.6.5
 
 - 加固版本与安装边界：`latest` 不再选中预发布版或命名实现；GraalPy 与链接安装按真实发布版本排序；uv/asdf 平台后缀不会泄漏进 `.python-version` 请求；精确源码安装会读取最新 pyenv tag。uv-build 的嵌套安装目录现在会正确加入 `PATH`，`PreUse` 会拒绝缺少 `bin/python` 的损坏安装，Unix 构建和诊断命令会引用含空格或 shell 字符的路径。
 - uv-build 现在会识别 vfox 报出的 32 位主机名：将 `arm` 匹配为 `armv7`，glibc armv7 构建默认使用 `gnueabihf`，软浮点主机使用 `gnueabi`，Windows 的 `386`/`x86` 匹配为 `i686`。Go 与 python-build-standalone 使用不同名字时，不再因此回退到源码构建。
