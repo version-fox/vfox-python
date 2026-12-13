@@ -2,7 +2,7 @@
 
 [中文](zh-CN/changes.md) | [English](changes.md)
 
-## Unreleased
+## 0.6.5
 
 - Hardened version and installation edge cases: `latest` now ignores pre-releases and
   named implementations, GraalPy and linked-install lists sort by the real release,
