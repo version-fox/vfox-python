@@ -25,7 +25,9 @@ local plugin = test.load({
     arch = "amd64",
     env = {
         HOME = "/home/test",
-        PATH = "/usr/local/bin:/usr/bin:/opt/graalpy-24.2.0/bin:/opt/graalpy-community-24.2.0/bin:/opt/graalpy3.13-25.5.5/bin:/home/test/.vfox/sdks/python/v-3.12.9/bin:/home/test/project/.venv/bin:" .. managed .. "/bin",
+        PATH = "/usr/local/bin:/usr/bin:/opt/graalpy-24.2.0/bin:/opt/graalpy-community-24.2.0/bin:/opt/graalpy3.13-25.5.5/bin:/home/test/.vfox/sdks/python/v-3.12.9/bin:/home/test/project/.venv/bin:"
+            .. managed
+            .. "/bin",
         VFOX_HOME = false,
         XDG_DATA_HOME = false,
         -- GitHub Actions passes empty strings for unset values; the default
