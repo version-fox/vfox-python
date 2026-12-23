@@ -35,27 +35,33 @@ name that matches, and a bare name beats the same release with a source suffix
 such as `-system`. A plain request never picks a free-threaded (`t`) or
 pre-release name, so `python@3.13` is not `python@3.13t`.
 
-`latest` is resolved by `PreInstall` to the first version `Available` returns that
-is not a free-threaded build. The list is newest CPython first, so this is the newest
-standard CPython release the platform lists, which can be a pre-release when one
-exists. A free-threaded build such as `3.13.18t` is installed only when its name asks
-for it, even when it is newer than every standard release. GraalPy is selected by its
-full name. In the default mode on Linux and macOS, `latest` is not
-resolved in the uv-build index, so it stays the newest release in the list: it
-installs from its archive when the index lists that release, and is built from
-source, with a line saying so, when pyenv lists a newer one.
+For `latest`, vfox takes the first entry of the list `Available` returns and passes
+that name to `PreInstall`. The list puts final releases first, newest first: a final
+release comes before its pre-release and its free-threaded build, and a pre-release
+or free-threaded build whose final release is not listed yet comes after every final
+release. So `latest` is the newest standard CPython release the platform lists
+whenever the list has one. When `PreInstall` itself receives `latest`, it picks the
+first standard CPython release in the list, and stops and asks for a version if there
+is none. A free-threaded build such as `3.13.18t` is meant to be installed by its full
+name, even when it is newer than every standard release. GraalPy is selected by its
+full name. In the default mode on Linux and macOS, `latest` is not resolved in the
+uv-build index, so it stays the newest release in the list: it installs from its
+archive when the index lists that release, and is built from source, with a line
+saying so, when pyenv lists a newer one.
 
 ## Where the list comes from
 
 | Platform | Source | What is listed |
 | --- | --- | --- |
-| Linux, macOS | pyenv's python-build definitions on GitHub; in the default mode also the uv-build index | every release pyenv knows, including CPython, GraalPy, PyPy and Conda; in the default mode also the CPython releases only uv-build lists |
+| Linux, macOS | pyenv's python-build definitions on GitHub; in the default mode also the uv-build index | every release pyenv knows, including CPython, PyPy and Conda, and the GraalPy releases that can be installed on the platform; in the default mode also the CPython releases only uv-build lists |
 | Windows | the python.org download page and Oracle's GraalPy releases | stable CPython installers for the running architecture, plus GraalPy amd64 releases |
 | any, `VFOX_PYTHON_USE_UV_BUILD=1` | the uv-build index | CPython archives for the platform, architecture and libc |
 
 In the default mode on Linux and macOS, a CPython release that both lists name is
 listed once. The newest release comes first, and a final release comes before its
-pre-release and its free-threaded build. The source of each install is chosen by
+pre-release and its free-threaded build. A pre-release or free-threaded build whose
+final release is not listed yet comes after every final release, so the first entry
+is a final release whenever one is listed. The source of each install is chosen by
 PreInstall, not by the list: see [uv.md](uv.md).
 
 On Windows the plugin reads the download page once and keeps only the exact
@@ -69,16 +75,17 @@ listed; on Windows, use uv-build when a pre-release is needed.
 
 On Linux and macOS the version list is not fetched from python.org. The plugin
 asks the GitHub API for the tag of the latest pyenv release, then for the files of
-`plugins/python-build/share/python-build` at that tag; every file is a name, and
-the whole directory is listed. `GITHUB_TOKEN` or `GH_TOKEN`, when set, is sent with
+`plugins/python-build/share/python-build` at that tag; every file is a name.
+All of them are listed except the GraalPy names that cannot be installed on the
+platform; see [GraalPy](graalpy.md). `GITHUB_TOKEN` or `GH_TOKEN`, when set, is sent with
 both requests, which raises GitHub's anonymous rate limit; a 403 from GitHub is
 not retried, a 429 is retried like any index request, and after either the error
 names both variables. A token GitHub rejects with 401, such as an expired one,
 does not take the list away: the plugin prints a warning and reads the list
 again without it. CPython is built with
 `python-build` from that tag; GraalPy is downloaded
-from Oracle's release archives and unpacked. This is the same list `pyenv
-install --list` shows, so it includes non-CPython distributions such as
+from Oracle's release archives and unpacked. Apart from those GraalPy names, this is
+the list `pyenv install --list` shows, so it includes non-CPython distributions such as
 GraalPy, PyPy and Conda. The plugin only documents and tests CPython and
 GraalPy; the other entries are whatever pyenv's definitions provide.
 Installing an old CPython release can fail on a modern distribution when its

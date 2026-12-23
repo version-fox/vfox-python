@@ -150,6 +150,8 @@ several patch releases can coexist:
 | ARM64 | `3.12.10-arm64` |
 | free-threaded | `3.13.1t` |
 
+A copy made with `vfox install --as <name>` uses its name in place of the version.
+
 GraalPy is registered the same way. Its tag is the version name, such as
 `graalpy3.13-community-25.5.5`. Its `SysVersion` is the Python language version
 (`3.13`), not the GraalPy release, and no `WindowedExecutablePath` is written

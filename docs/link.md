@@ -36,9 +36,9 @@ removes only the link. `vfox list python` marks linked versions, and
 | mise | `$MISE_DATA_DIR/installs/python`, default `~/.local/share/mise/installs/python` | `-mise` |
 | Conda | `CONDA_PREFIX`, `~/miniconda3`, `~/anaconda3`, `~/miniforge3`, `~/mambaforge`, `/opt/conda`, `/opt/miniconda3`, `/opt/miniforge3` | `-conda` |
 | Linux system | `/usr`, `/usr/local`, `/opt/python` | `-system`, `-local`, `-opt` |
-| Homebrew | `/opt/homebrew`, `/home/linuxbrew/.linuxbrew` | `-brew` |
+| Homebrew | `/opt/homebrew`, `/home/linuxbrew/.linuxbrew`; on an Intel Mac, a Python in `/usr/local/bin` that belongs to `/usr/local/Cellar` or `/usr/local/opt/python*` | `-brew` |
 | Nix and Snap | interpreters on `PATH` under `/nix/store` or `/snap` | `-nix`, `-snap` |
-| macOS python.org | `/Library/Frameworks/Python.framework/Versions/*` | `-pythonorg` |
+| macOS python.org | `/Library/Frameworks/Python.framework/Versions/*`, also when it is found through `/usr/local/bin` | `-pythonorg` |
 | Windows python.org | `%LOCALAPPDATA%\Programs\Python\Python*`, `%ProgramFiles%\Python*`, `%ProgramFiles(x86)%\Python*`, `C:\Python*` | `-pythonorg` |
 | Windows py launcher | every path `py -0p` reports | by location |
 | Microsoft Store | `%LOCALAPPDATA%\Microsoft\WindowsApps\PythonSoftwareFoundation.Python.*` | `-store` |

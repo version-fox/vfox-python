@@ -5,6 +5,26 @@
 ## 未发布
 
 - Detect 不再将 `~/.version-fox/cache` 下的 Python 作为外部安装提供。
+- Windows 上，uv-build 安装现在带有 `python3.exe`、`python312.exe` 和 `python3.12.exe`（以 3.12 为例），
+  以及对应的 `pythonw` 名称，因此 `python3` 运行的就是所选版本。
+- `vfox install --as <名字>` 现在也支持源码构建、GraalPy 和 python.org 安装包，不再只支持 uv-build
+  归档。副本的注册表条目以副本的名字登记，内容描述实际安装的 Python。Windows 上，`PATH` 现在总是
+  同时加入安装目录和其中的 `bin`，所以 GraalPy 副本叫什么名字都能找到。
+- Windows 上，python.org 安装包在解包或运行之前会先经过检查：必须带有 Python Software Foundation 的
+  有效签名，并且版本和架构与请求的一致；2.5 到 2.5.2 没有签名的安装包则与固定的 SHA-256 比较。镜像提供
+  其他文件时，安装现在会以 `Installer rejected` 失败。见[平台](platforms.md#windows)。
+- 源码构建不再运行当前目录下与所请求版本同名的文件（如 `3.11.8`）。现在传给 python-build 的是它
+  自带定义文件的完整路径，因此 `PYTHON_BUILD_DEFINITIONS` 目录里的定义不会被使用。
+- 版本列表现在会把尚未有正式版的预发布版或自由线程版排在所有正式版之后。vfox 在运行 PreInstall
+  之前就按第一条解析 `@latest`，因此 `vfox install python@latest` 现在会安装最新的标准正式版，
+  而不是更新的预发布版（如 `3.16.0a3`）。
+- Linux 上，安装后和 `vfox use` 时的 shebang 修复重新生效。GNU find 不接受原来的 `-perm +111`，
+  所以之前检查了 0 个文件。现在用 `find -perm -100` 列出脚本；`find` 失败时，警告里会带上它自己的错误信息。
+- macOS 上，`vfox link --detect python` 现在只把 python.org 的 Python 列出一次，后缀为 `-pythonorg`，
+  不再另外列为 `-local` 或 `-system`。Intel Mac 上 Homebrew 的 Python 现在是 `-brew`，不再是 `-local`。
+- Linux 和 macOS 上，`vfox search python` 只列出当前平台能安装的 GraalPy 版本名。`graalpy-23.0.0`
+  现在可以安装，`graalpy-dev` 不再列出。这项检查会从 GitHub API 读取 GraalPy 发布列表，每次列出版本
+  多一个请求。见 [GraalPy](graalpy.md)。
 
 ## 0.6.5
 

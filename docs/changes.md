@@ -5,6 +5,35 @@
 ## Unreleased
 
 - Detect no longer offers a Python under `~/.version-fox/cache` as an external installation.
+- On Windows, a uv-build install now has `python3.exe`, `python312.exe` and
+  `python3.12.exe` (for 3.12) and the matching `pythonw` names, so `python3` runs the
+  selected version.
+- `vfox install --as <name>` now works for source builds, GraalPy and the python.org
+  installer, not only for uv-build archives. The registry entry of a copy describes
+  the installed Python under the name of the copy. On Windows, `PATH` now always gets
+  both the install directory and its `bin`, so a GraalPy copy is found by any name.
+- On Windows, a python.org installer is checked before it is unpacked or run. It needs a
+  valid signature by the Python Software Foundation and must be for the requested version
+  and architecture; the unsigned installers of 2.5 to 2.5.2 are compared with a pinned
+  SHA-256. A mirror that serves any other file now fails the install with
+  `Installer rejected`. See [Platforms](platforms.md#windows).
+- A source build no longer runs a file in the current directory that is named like the
+  requested version, such as `3.11.8`. python-build now gets the full path of its own
+  definition, so definitions in `PYTHON_BUILD_DEFINITIONS` directories are not used.
+- The version list now places a pre-release or free-threaded build whose final
+  release is not listed after every final release. vfox resolves `@latest` from the
+  first entry before PreInstall runs, so `vfox install python@latest` now installs
+  the newest standard release instead of a newer pre-release such as `3.16.0a3`.
+- On Linux, the shebang repair after an install and on `vfox use` works again. GNU find
+  rejects the old `-perm +111` test, so 0 files were checked. Scripts are now listed with
+  `find -perm -100`, and a `find` that fails is reported with its own message.
+- On macOS, `vfox link --detect python` now lists a python.org Python once, as
+  `-pythonorg`, instead of also as `-local` or `-system`. A Homebrew Python on an
+  Intel Mac is now `-brew` instead of `-local`.
+- On Linux and macOS, `vfox search python` lists only the GraalPy names that can be
+  installed on the platform. `graalpy-23.0.0` now installs, and `graalpy-dev` is no
+  longer listed. The check reads the GraalPy release list from the GitHub API, one
+  more request per listing. See [GraalPy](graalpy.md).
 
 ## 0.6.5
 

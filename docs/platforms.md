@@ -30,9 +30,9 @@ amd64.
 - **CPython source builds:** every CPython release in the pyenv list, including
   2.x, pre-releases and free-threaded versions whose name ends in `t`.
 - **GraalPy:** releases with an asset for the platform and architecture, from
-  GraalPy 22.3 onward. Linux and macOS use the version list pyenv provides;
-  Windows lists the releases that have a `windows-amd64` asset. Windows arm64
-  and 386 are not supported.
+  GraalPy 22.3 onward. Linux and macOS list the names pyenv has, without the ones
+  that have no asset for the platform; Windows lists the releases that have a
+  `windows-amd64` asset. Windows arm64 and 386 are not supported.
 - **Windows CPython installers:** stable releases with an EXE or MSI for the
   architecture. Source-only security releases are omitted, releases before 2.5
   are not listed, and pre-release installer names do not match the exact stable
@@ -170,6 +170,29 @@ python.org:
 | --- | --- | --- |
 | 3.12.10 | `python-3.12.10-amd64.exe`, no MSI | EXE |
 | 2.7.18 | `python-2.7.18.amd64.msi`, no EXE | MSI |
+
+Before anything is unpacked or run, the plugin checks the downloaded installer, also
+when it comes from a mirror. The file must have a valid Authenticode signature by the
+Python Software Foundation, and the version and architecture recorded in it must be
+the requested ones, so an older signed installer is refused. python.org never signed
+the installers of 2.5, 2.5.1 and 2.5.2; the plugin compares their SHA-256 with a
+pinned value instead. A file that fails is deleted, and the install stops with
+`Installer rejected`.
+
+Windows must also trust the root certificate the signature leads to. For 3.12.10 that is
+`Microsoft Identity Verification Root Certificate Authority 2020`, which Windows gets
+through its automatic root update. On a machine that cannot reach Windows Update, or
+where a policy turns root updates off, a genuine installer can be rejected with
+`signature status UnknownError` and a message about a root certificate that is not
+trusted. To fix it, do one of these and install again:
+
+- Allow the automatic root update.
+- Have an administrator add the root certificate from
+  [Microsoft's PKI repository](https://www.microsoft.com/pkiops/docs/repository.htm) to
+  the machine's trusted roots.
+- Set `VFOX_PYTHON_USE_UV_BUILD=1`, which does not use the python.org installer.
+
+How a file that passes is installed depends on its kind:
 
 - **EXE:** the file is a bundle. The plugin unpacks its MSIs from the cabinet inside
   the bundle with `expand.exe`, deletes `launcher.msi`, `path.msi`, `appendpath.msi`

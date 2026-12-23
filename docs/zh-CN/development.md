@@ -22,6 +22,7 @@ lib/python_version.lua          版本解析和已安装名字匹配
 lib/detect_python.lua           Detect 钩子的来源和过滤
 tests/*_test.lua                离线的钩子测试，由 vfox plugin test 运行
 tests/windows_install_layouts.lua  Windows 命令路径，进程调用用 stub 代替
+tests/windows_installer_check.lua  对真实文件运行安装包检查，仅限 Windows
 tests/e2e/                      Go 端到端套件，覆盖 Linux 和 Windows，见 e2e.md
 tests/fixtures/                 .python-version 测试用的文件
 .github/workflows/              test、lint、license、e2e 和 publish
@@ -58,8 +59,10 @@ vfox 加载 `metadata.lua`，命令需要时调用相应的钩子，并向钩子
 `sha256` 时校验，解压后按 `version` 命名。部分版本号（如 `3.12`）会先解析。在 Linux 和 macOS 的默认模式下，若 uv-build 索引里有匹配版本，
 就解析成它；否则（以及其他所有模式下）解析成 `Available({})` 里该模式最新的稳定版。精确版本号不会查列表。
 
-- `version = "latest"` 会解析成 `Available({})` 里第一个不是自由线程版的条目。CPython 在列表最
-  前面、从新到旧排列，所以可能是预发布版；自由线程版只有写出名字时才会安装；GraalPy 要用完整版本名。
+- `version = "latest"` 会解析成 `Available({})` 里第一个标准 CPython 正式版。正式版按从新到旧排在
+  前面：正式版排在同版本的预发布版和自由线程版之前；尚未有正式版的预发布版或自由线程版排在所有正式版
+  之后。vfox 取第一条作为 `latest`，所以只要列表里有正式版，它就是正式版。自由线程版只有写出名字时
+  才会安装；GraalPy 要用完整版本名。
 - Windows 上，`Available` 只列出下载页里当前架构的精确安装包文件名。PreInstall 仍会先对 EXE、
   再对 MSI 发 HEAD 请求；两者都没有返回 200 时，在任何下载开始前停止，并提示
   `Python <版本> has no Windows installer on python.org`。
@@ -74,15 +77,20 @@ vfox 加载 `metadata.lua`，命令需要时调用相应的钩子，并向钩子
   PreInstall 会打印一行，并且不返回包，于是 vfox 运行 pyenv 源码构建。索引请求失败会先重试（见下），仍失败则报错，
   错误信息里写明 `VFOX_PYTHON_USE_UV_BUILD=0`。检测不到 libc 时，使用源码构建。
 - 索引请求经过 `lib/util.lua` 里的 `readIndex`。遇到网络错误、HTTP 429、5xx，或 200 响应的正文无法被调用方的解码器读取、或缺少调用方要读的列表（代理和强制门户都可能这样返回）时会重发。解码器默认是 JSON，调用方可以传入别的：uv-build 用 `parseSha256Sums` 读 `SHA256SUMS`，只要有一行不是 64 位十六进制加文件名就整体拒绝。pyenv 列表要读两次：先读 pyenv 最新 release，它的 `tag_name` 会进入 URL 和源码构建的 `git clone --branch`，所以必须是普通名字；再读该 tag 下 python-build 定义的 tree，GitHub 标记为截断时拒绝。请求总共最多三次。重试前，如果响应带有不超过 10 秒的 `Retry-After`，就等待它指定的秒数；否则依次等待 1 秒和 2 秒。超过 10 秒的 `Retry-After` 立即失败，错误信息里写明等待时间。HTTP 日期格式的 `Retry-After` 不会被读取。其他状态码原样返回给调用方。uv-build 索引和 pyenv 索引都用它。`pauseBeforeIndexRetry` 通过 `os.execute` 运行 `sleep`（Windows 上是 PowerShell）；插件测试禁用了 `os.execute`，所以让索引失败的测试会替换它，`tests/index_retry_test.lua` 检查这两条命令。
-- `note = "uv-build"`、`"GraalPy"` 或 `"GraalPy Community"` 会显示在 vfox 里。
+- `note` 是来源加解析后的版本，如 `uv-build: 3.12.16`、`GraalPy: graalpy-24.2.0`、
+  `python-build: 3.11.8` 或 `python.org: 3.12.10`。PostInstall 从中读取版本。
 
 ### PostInstall
 
-`ctx.rootPath` 是 vfox 目录，`ctx.sdkInfo["python"]` 里有版本目录（`path`）和
-名字（`version`）。
+`ctx.rootPath` 是版本目录（`<vfox 目录>/cache/python/v-<版本>`），
+`ctx.sdkInfo["python"]` 里有其中的 `python-<版本>` 目录（`path`，Python 就装在这里）
+和名字（`version`）。用 `vfox install --as <名字>` 安装的副本，`version` 是这个名字，
+所以钩子从 `note` 里取 Python 版本（`resolvedVersion`）。
 
 - Linux 和 macOS 上，把 pyenv 克隆到 `ctx.rootPath .. "/pyenv"`，运行
-  `python-build <版本> <path>`，结束后删掉克隆。
+  `python-build <定义文件> <path>`，结束后删掉克隆。`<定义文件>` 是该版本在克隆里的完整路径
+  `<root>/pyenv/plugins/python-build/share/python-build/<version>`，所以当前目录下与版本同名的
+  文件不会被运行，`PYTHON_BUILD_DEFINITIONS` 目录里的定义也不会被读取。
 - Windows 上，CPython 的 EXE 用 Windows 自带的 `expand.exe` 从里面解出 MSI，把 MSI 安装进
   `path`，删除临时目录，再用 `ensurepip` 装 pip。MSI 直接安装。别名可执行文件复制到
   `python.exe` 旁边。
@@ -90,15 +98,15 @@ vfox 加载 `metadata.lua`，命令需要时调用相应的钩子，并向钩子
   运行包里自带的 `ensurepip`。Unix 上修 shebang；Windows 上用
   `bin/python.exe` 运行，缺少启动器时创建 pip shim。
 - uv-build 模式下，以及默认模式里 PreInstall 返回了归档的情况下，包已经由 vfox 解压。
-  PostInstall 在 PreInstall 设置的 `note` 为 `uv-build` 时走归档路径；vfox 会把 `note` 放进
+  PostInstall 在 PreInstall 设置的 `note` 以 `uv-build` 开头时走归档路径；vfox 会把 `note` 放进
   `sdkInfo` 传给 PostInstall，所以 PostInstall 不会再问一次索引。如果安装目录里已经有 Python，
   源码构建会停止：vfox 会清理失败或中断的安装目录，因此那个 Python 来自归档，直接覆盖会悄悄替换掉它。
-  钩子负责在 Unix 上修 shebang，在 Windows 上确保 pip 可用。
+  钩子负责在 Unix 上修 shebang，在 Windows 上确保 pip 可用并创建 `python3` 别名。
   `resolvePythonInstallPath` 处理 MSI、uv-build 和 GraalPy 三种布局。
 - uv-build 会拒绝 `ctx.rootPath` 之外的路径，避免错误的索引让钩子写到别处。
 - 除非 `VFOX_PYTHON_REGISTER_PY_LAUNCHER` 设为 `0`、`false`、`no` 或 `off`，钩子都会按
   PEP 514 把版本注册到
-  `HKCU\Software\Python\VersionFox\<tag>`。tag 用完整版本号，非默认架构加
+  `HKCU\Software\Python\VersionFox\<tag>`。tag 用安装的名字，非默认架构加
   `-32`/`-arm64`，多个补丁版本可以并存。它不会写 `PythonCore`。GraalPy 的
   `SysVersion` 用 Python 语言版本，并省略可选的 `WindowedExecutablePath`。
 
@@ -129,9 +137,9 @@ Windows 上钩子直接返回，上面的检查都不运行。Unix 上，安装�
 
 - Unix：`PATH = ctx.path .. "/bin"`；GraalPy 用 `<prefix>/bin`，prefix 从
   解压目录里解析。
-- Windows CPython：`PATH = ctx.path` 和 `PATH = ctx.path .. "\\Scripts"`。
-- Windows GraalPy：`PATH = <prefix>\\bin` 和 `PATH = <prefix>\\Scripts`，
-  其中 `<prefix>` 是从解压目录里解析出来的。
+- Windows：`PATH = <prefix>`、`PATH = <prefix>\\bin` 和 `PATH = <prefix>\\Scripts`，prefix 的
+  解析方式同上。CPython 的 `python.exe` 在第一个目录，GraalPy 的在第二个。两个目录总是都返回：
+  副本可以叫任何名字，而 `vfox use -g` 时 vfox 会先调用这个钩子，再创建 `ctx.path` 处的链接。
 
 所以链接到 `/usr` 的系统 Python 会把 `/usr/bin` 放进 `PATH`，那里的命令是
 `python3`，不是 `python`。插件不会往链接进来的安装里创建别名。
@@ -206,7 +214,9 @@ local versions = plugin:Available({})
 
 `tests/windows_install_layouts.lua` 由 GopherLua 运行，因为它在 stub 的进程调用
 下执行 `PostInstall` 里真实的 shell 脚本。它检查原生参数编码、MSI 目标引号、
-`%` junction、退出码传递和每条失败路径。
+`%` junction、退出码传递和每条失败路径。`tests/windows_installer_check.lua` 用真实的、被改动的和
+其他发布者的文件运行 python.org 安装包检查，因此需要 Windows；`test.yml` 会下载这些文件，并通过
+`INSTALLER_DIR` 传入所在目录。
 
 E2E 套件在 `tests/e2e` 里，使用 Go 编写。Linux 包在 runner 上安装 CPython
 源码构建（`VFOX_PYTHON_USE_UV_BUILD=0`）、镜像构建、uv-build 和 GraalPy，还会运行 `vfox link --detect` 和项目
@@ -255,7 +265,7 @@ vfox 的全局变量，只关闭 `duplicate-set-field`（测试会有意替换 `
 
 - `test.yml` 在 `ubuntu-latest` 和 `windows-latest` 上用 vfox 1.1.0（校验和
   固定）跑离线测试，在 Linux 上跑 GopherLua 布局测试，并用带空格和 Shell 字符的路径，
-  由发布版 vfox 1.0.12 在 Windows 上通过 EXE 安装包真实安装一次 CPython 3.14.5。在 Windows 上，它还用关闭的代理执行 `VFOX_PYTHON_USE_UV_BUILD=1` 的搜索，检查索引重试确实等待，并在三次尝试后失败。
+  由发布版 vfox 1.0.12 在 Windows 上通过 EXE 安装包真实安装一次 CPython 3.14.5。在 Windows 上，它还会用真实的、被改动的和其他发布者的文件运行安装包检查，并用关闭的代理执行 `VFOX_PYTHON_USE_UV_BUILD=1` 的搜索，检查索引重试确实等待，并在三次尝试后失败。
 - `lint.yml` 跑 StyLua、LuaLS 和 actionlint。它的 `docs` 作业运行 `.github/scripts/check_docs_parity.py`，比较中文页与英文页的结构而不比较句子：页面是否成对、`VFOX_*` 变量名、代码块数量和相对链接。译文是否通顺仍需人工阅读。
 - `license.yml` 跑许可证头检查。
 - `e2e.yml` 在 Linux 和 Windows 上真实构建、安装 Python，包括镜像、uv-build

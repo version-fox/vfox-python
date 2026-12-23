@@ -56,6 +56,7 @@ local UV_BUILD_ENV = "VFOX_PYTHON_USE_UV_BUILD"
 local UV_BUILD_MIRROR_ENV = "VFOX_PYTHON_UV_BUILD_MIRROR"
 
 local GRAALPY_RELEASES_URL = "https://api.github.com/repos/oracle/graalpython/releases?per_page=100"
+local GRAALPY_MAX_PAGES = 20
 local GRAALPY_WINDOWS_SUFFIX = "-windows-amd64.zip"
 
 -- download source
@@ -104,6 +105,18 @@ end
 
 function isGraalPyVersion(version)
     return parseGraalPyVersion(version) ~= nil or (type(version) == "string" and version:match("^graalpython%-") ~= nil)
+end
+
+--- The note PreInstall returns. vfox passes it on to PostInstall unchanged, while
+--- `vfox install --as` replaces the version there with the name of the copy.
+function installNote(source, version)
+    return source .. ": " .. version
+end
+
+--- The version PreInstall resolved, read from its note. An install whose note names
+--- none has the version as its name.
+function resolvedVersion(sdkInfo)
+    return string.match(sdkInfo.note or "", ": (%S+)$") or sdkInfo.version
 end
 
 local function graalPyNote(version)
@@ -251,6 +264,28 @@ local function createPythonAliases(qInstallPath, version)
     end
 end
 
+-- Stops the install, and deletes the download, unless the file is the installer python.org
+-- publishes for this version. The file may come from a mirror, and vfox has no checksum for it.
+local function verifyInstaller(installerPath, version, filename)
+    print("Verifying installer...")
+    local arch = filename:match("[.-](amd64)%.%a+$") or filename:match("[.-](arm64)%.%a+$") or "386"
+    local command =
+        windowsCommand.verifyInstaller(installerPath, version, arch, windowsCommand.unsignedInstallers[filename])
+    local ok, exitCode = pcall(os.execute, command)
+    if ok and exitCode == 0 then
+        return
+    end
+    local message = "Installer rejected: "
+        .. installerPath
+        .. " could not be confirmed as the installer python.org publishes for Python "
+        .. version
+    local removed, removeErr = os.remove(installerPath)
+    if not removed then
+        message = message .. ". The file could not be deleted, do not run it: " .. tostring(removeErr)
+    end
+    error(message)
+end
+
 function windowsInstallMsi(path, url, version, filename)
     -- WARNNING:
     -- The msi installer for python 2.x must be downloaded to another directory
@@ -270,6 +305,7 @@ function windowsInstallMsi(path, url, version, filename)
     if err ~= nil then
         error("Downloading installer failed")
     end
+    verifyInstaller(qInstallFile, version, filename)
 
     -- Install msi
     print("Installing python...")
@@ -327,42 +363,61 @@ function extractBundlePackages(installerPath, scratchPath)
     if file == nil then
         error("cannot read the installer")
     end
-    local ranges = bundle.containers(file)
-    local uxPath = scratchPath .. "\\ux"
-    local packagesPath = scratchPath .. "\\packages"
-    runWindowsCommand(windowsCommand.makeDirectory(uxPath), "create " .. uxPath)
-    runWindowsCommand(windowsCommand.makeDirectory(packagesPath), "create " .. packagesPath)
+    local ok, err = pcall(function()
+        local ranges = bundle.containers(file)
+        local uxPath = scratchPath .. "\\ux"
+        local packagesPath = scratchPath .. "\\packages"
+        runWindowsCommand(windowsCommand.makeDirectory(uxPath), "create " .. uxPath)
+        runWindowsCommand(windowsCommand.makeDirectory(packagesPath), "create " .. packagesPath)
 
-    writeCabinet(file, ranges[0], scratchPath .. "\\ux.cab")
-    runWindowsCommand(windowsCommand.expand(scratchPath .. "\\ux.cab", uxPath), "unpack the UX cabinet")
-    local manifestFile = io.open(uxPath .. "\\0", "rb")
-    if manifestFile == nil then
-        error("the UX cabinet has no bundle manifest")
-    end
-    local manifest = bundle.parseManifest(manifestFile:read("*a"))
-    manifestFile:close()
+        writeCabinet(file, ranges[0], scratchPath .. "\\ux.cab")
+        runWindowsCommand(windowsCommand.expand(scratchPath .. "\\ux.cab", uxPath), "unpack the UX cabinet")
+        local manifestFile = io.open(uxPath .. "\\0", "rb")
+        if manifestFile == nil then
+            error("the UX cabinet has no bundle manifest")
+        end
+        local manifest
+        local manifestOk, manifestErr = pcall(function()
+            manifest = bundle.parseManifest(manifestFile:read("*a"))
+        end)
+        manifestFile:close()
+        if not manifestOk then
+            error(manifestErr, 0)
+        end
 
-    local packageRange = ranges[manifest.attachedIndex]
-    if packageRange == nil then
-        error("the bundle manifest names a container the installer does not have")
-    end
-    writeCabinet(file, packageRange, scratchPath .. "\\packages.cab")
-    file:close()
-    runWindowsCommand(windowsCommand.expand(scratchPath .. "\\packages.cab", packagesPath), "unpack the packages")
+        local packageRange = ranges[manifest.attachedIndex]
+        if packageRange == nil then
+            error("the bundle manifest names a container the installer does not have")
+        end
+        writeCabinet(file, packageRange, scratchPath .. "\\packages.cab")
+        file:close()
+        file = nil
+        runWindowsCommand(windowsCommand.expand(scratchPath .. "\\packages.cab", packagesPath), "unpack the packages")
 
-    local named = {}
-    for _, payload in ipairs(manifest.payloads) do
-        if payload.file ~= nil and payload.file:lower():match("%.msi$") and not named[payload.file] then
-            named[payload.file] = true
-            local renamed, renameErr =
-                os.rename(packagesPath .. "\\" .. payload.source, packagesPath .. "\\" .. payload.file)
-            if not renamed then
-                error("cannot name " .. payload.file .. ": " .. tostring(renameErr))
+        local named = {}
+        for _, payload in ipairs(manifest.payloads) do
+            if payload.file ~= nil and payload.file:lower():match("%.msi$") and not named[payload.file] then
+                named[payload.file] = true
+                local renamed, renameErr =
+                    os.rename(packagesPath .. "\\" .. payload.source, packagesPath .. "\\" .. payload.file)
+                if not renamed then
+                    error("cannot name " .. payload.file .. ": " .. tostring(renameErr))
+                end
             end
         end
+        if next(named) == nil then
+            error("the bundle manifest lists no MSI packages")
+        end
+    end)
+    if file ~= nil then
+        -- Close the installer on every failure path so the failed install can
+        -- remove the downloaded file. Keep the original error if closing fails too.
+        pcall(function()
+            file:close()
+        end)
     end
-    if next(named) == nil then
-        error("the bundle manifest lists no MSI packages")
+    if not ok then
+        error(err, 0)
     end
 end
 
@@ -383,6 +438,7 @@ function windowsInstallExe(path, url, version, filename)
     if err ~= nil then
         error("Downloading installer failed")
     end
+    verifyInstaller(qInstallFile, version, filename)
 
     -- Packages: the bundle keeps its MSI packages in a cabinet inside the installer. expand.exe,
     -- which ships with Windows, unpacks it, so the plugin bundles no extraction tool. The
@@ -644,6 +700,16 @@ local function normalizeArmArchType()
             return "armv5"
         elseif string.find(machine, "armv8l", 1, true) or string.find(machine, "armv8", 1, true) then
             return "armv7"
+        elseif string.find(machine, "aarch64", 1, true) then
+            -- A 32-bit userland on a 64-bit ARM kernel reports aarch64 from uname -m.
+            local longBitHandle = io.popen("getconf LONG_BIT 2>/dev/null")
+            if longBitHandle then
+                local longBit = (longBitHandle:read("*a") or ""):match("^%s*(.-)%s*$")
+                longBitHandle:close()
+                if longBit == "32" then
+                    return "armv7"
+                end
+            end
         end
     end
     -- Do not guess that an unknown 32-bit ARM host is armv7-compatible.
@@ -1282,7 +1348,18 @@ local function findAutoUvBuild(version)
     end
     local selectedBuild = selectUvBuild(builds, version)
     if selectedBuild == nil then
-        return nil, "uv-build has no build for " .. osType .. "/" .. archType .. "/" .. libc
+        local hasPlatformBuild = false
+        for _, build in ipairs(builds) do
+            if isSupportedUvBuild(build) then
+                hasPlatformBuild = true
+                break
+            end
+        end
+        local platform = osType .. "/" .. archType .. "/" .. libc
+        if hasPlatformBuild then
+            return nil, "uv-build has no " .. version .. " archive for " .. platform
+        end
+        return nil, "uv-build has no build for " .. platform
     end
     return selectedBuild
 end
@@ -1538,7 +1615,7 @@ local function uvBuildPackage(build, version)
             url = uvBuildDownloadUrl(build),
             headers = REQUEST_HEADERS,
             sha256 = uvBuildSha256(build),
-            note = "uv-build",
+            note = installNote("uv-build", version),
         }
     end)
     if not ok then
@@ -1611,6 +1688,59 @@ local function gitHubApiHeaders()
     return headers
 end
 
+--- The next page a GitHub `Link` header names, or nil on the last page. The request
+--- carries the token, so only the API itself is followed.
+local function nextGitHubPage(resp)
+    if type(resp.headers) ~= "table" then
+        return nil
+    end
+    for name, value in pairs(resp.headers) do
+        if type(name) == "string" and string.lower(name) == "link" and type(value) == "string" then
+            for url, parameters in string.gmatch(value, "<([^>]*)>([^,]*)") do
+                if parameters:find('rel="next"', 1, true) and url:find("https://api.github.com/", 1, true) == 1 then
+                    return url
+                end
+            end
+        end
+    end
+    return nil
+end
+
+--- Every GraalPy release, from all pages of the list. A page that cannot be read is an
+--- error, because a list that is cut short looks like releases that do not exist.
+local function readGraalPyReleasePages()
+    local headers = gitHubApiHeaders()
+    local result, pages = {}, 0
+    ---@type string|nil
+    local url = GRAALPY_RELEASES_URL
+    while url ~= nil do
+        pages = pages + 1
+        if pages > GRAALPY_MAX_PAGES then
+            error("Failed to list GraalPy releases: more than " .. GRAALPY_MAX_PAGES .. " pages")
+        end
+        local resp, err = http.get({ url = url, headers = headers })
+        if resp ~= nil and resp.status_code == 401 and headers["Authorization"] ~= nil then
+            if not graalPyRejectedTokenWarned then
+                print("Warning: GitHub rejected GITHUB_TOKEN or GH_TOKEN. Reading the GraalPy releases without it.")
+                graalPyRejectedTokenWarned = true
+            end
+            headers["Authorization"] = nil
+            resp, err = http.get({ url = url, headers = headers })
+        end
+        if err ~= nil or resp == nil then
+            error("Failed to list GraalPy releases: " .. tostring(err or "empty response"))
+        end
+        if resp.status_code ~= 200 then
+            error("Failed to list GraalPy releases: HTTP " .. tostring(resp.status_code))
+        end
+        for _, release in ipairs(json.decode(resp.body)) do
+            table.insert(result, release)
+        end
+        url = nextGitHubPage(resp)
+    end
+    return result
+end
+
 --- Lists the GraalPy releases that publish an asset for `suffix`. The GitHub
 --- API is the source of truth for both the asset name and the release tag,
 --- because 25.3.4.1 is published under the tag graal-25.3.4.
@@ -1619,32 +1749,8 @@ local function getGraalPyReleases(suffix)
         return graalPyReleaseCaches[suffix]
     end
 
-    local headers = gitHubApiHeaders()
-    local resp, err = http.get({
-        url = GRAALPY_RELEASES_URL,
-        headers = headers,
-    })
-    if resp ~= nil and resp.status_code == 401 and headers["Authorization"] ~= nil then
-        if not graalPyRejectedTokenWarned then
-            print("Warning: GitHub rejected GITHUB_TOKEN or GH_TOKEN. Reading the GraalPy releases without it.")
-            graalPyRejectedTokenWarned = true
-        end
-        headers["Authorization"] = nil
-        resp, err = http.get({
-            url = GRAALPY_RELEASES_URL,
-            headers = headers,
-        })
-    end
-    if err ~= nil or resp == nil then
-        error("Failed to list GraalPy releases: " .. tostring(err or "empty response"))
-    end
-    if resp.status_code ~= 200 then
-        error("Failed to list GraalPy releases: HTTP " .. tostring(resp.status_code))
-    end
-
-    local releases = json.decode(resp.body)
     local result, seen = {}, {}
-    for _, release in ipairs(releases) do
+    for _, release in ipairs(readGraalPyReleasePages()) do
         if type(release) == "table" and type(release.assets) == "table" then
             for _, asset in ipairs(release.assets) do
                 local name = asset.name
@@ -1657,7 +1763,7 @@ local function getGraalPyReleases(suffix)
                     and not name:find("-jvm-", 1, true)
                     and isHttpsUrl(url)
                 then
-                    local version = name:sub(1, #name - #suffix)
+                    local version = name:sub(1, #name - #suffix):gsub("^graalpython%-23%.0%.", "graalpy-23.0.")
                     if parseGraalPyVersion(version) and not seen[version] then
                         seen[version] = true
                         result[#result + 1] = {
@@ -1672,7 +1778,10 @@ local function getGraalPyReleases(suffix)
         end
     end
 
-    graalPyReleaseCaches[suffix] = result
+    -- An empty list is not kept: a later call may get the real one.
+    if #result > 0 then
+        graalPyReleaseCaches[suffix] = result
+    end
     return result
 end
 
@@ -1704,6 +1813,9 @@ end
 
 local function graalPyConstructedRelease(version, parsed, platform)
     local asset = graalPyAssetPrefix(version, parsed) .. "-" .. parsed.release .. platform.suffix
+    -- Oracle named the 23.0 files graalpython-23.0.x, although the directory inside
+    -- them and the pyenv name are graalpy-23.0.x.
+    asset = asset:gsub("^graalpy%-23%.0%.", "graalpython-23.0.")
     local major = tonumber(parsed.release:match("^(%d+)"))
     local tagPrefix = (major ~= nil and major <= 22) and "vm-" or "graal-"
     local tags = { parsed.release }
@@ -1722,8 +1834,9 @@ end
 --- checksum is verified before it is used.
 function graalPyPreInstall(version)
     local parsed = parseGraalPyVersion(version)
-    if parsed == nil then
-        error("Unsupported GraalPy version: " .. version)
+    -- graalpy-dev is a pyenv name for a nightly build, which has no release archive.
+    if parsed == nil or not parsed.release:match("^%d") then
+        error("Unsupported GraalPy version: " .. version .. ". Install a release that `vfox search python` lists.")
     end
 
     local platform = graalPyPlatform()
@@ -1746,7 +1859,7 @@ function graalPyPreInstall(version)
             url = release.url,
             headers = REQUEST_HEADERS,
             sha256 = graalPySha256(release),
-            note = release.note,
+            note = installNote(release.note, version),
         }
     end
 
@@ -1767,13 +1880,52 @@ function graalPyPreInstall(version)
                 url = url,
                 headers = REQUEST_HEADERS,
                 sha256 = checksum,
-                note = graalPyNote(version),
+                note = installNote(graalPyNote(version), version),
             }
         end
     end
 
     local detail = apiError and (": " .. tostring(apiError)) or ""
     error("No GraalPy " .. platform.archiveSuffix:sub(2) .. " build found for " .. version .. detail)
+end
+
+--- Leaves out the pyenv names of GraalPy releases that cannot be installed on the running
+--- platform. PreInstall downloads a graalpy-* archive and never builds it, so the name needs
+--- an archive. pyenv installs the legacy graalpython-* names, on 64-bit x86 only. When the
+--- releases cannot be read, or none has an archive, every numbered name stays, since an
+--- install does not depend on that list.
+local function installableNames(names)
+    local platform = graalPyPlatform()
+    local legacy = platform ~= nil
+        and (platform.archiveSuffix == "-linux-amd64" or platform.archiveSuffix == "-macos-amd64")
+    local available
+    local result = {}
+    for _, name in ipairs(names) do
+        local parsed = parseGraalPyVersion(name)
+        if parsed == nil then
+            if legacy or not isGraalPyVersion(name) then
+                table.insert(result, name)
+            end
+        elseif platform ~= nil and parsed.release:match("^%d") then
+            if available == nil then
+                available = {}
+                local ok, releases = pcall(getGraalPyReleases, platform.suffix)
+                if ok and #releases > 0 then
+                    for _, release in ipairs(releases) do
+                        available[release.version] = true
+                    end
+                else
+                    local reason = ok and "the release list names no archive for this platform" or tostring(releases)
+                    print("Warning: Could not check which GraalPy releases have an archive: " .. reason)
+                    available = false
+                end
+            end
+            if not available or available[name] then
+                table.insert(result, name)
+            end
+        end
+    end
+    return result
 end
 
 function parseGraalPyWindowsVersions()
@@ -1832,6 +1984,43 @@ local function uvBuildRejectUnpackedArchive(path, version)
     end
 end
 
+--- Whether the cloned python-build lists a definition for version. A failed
+--- listing is reported separately, so it is not mistaken for an unknown version.
+local function pythonBuildListsVersion(pythonBuildPath, version)
+    local handle, openErr = io.popen(shellQuote(pythonBuildPath) .. " --definitions 2>/dev/null")
+    if not handle then
+        return nil, openErr
+    end
+    local listed = false
+    local readOk, readErr = pcall(function()
+        while true do
+            local line, lineErr = handle:read("*l")
+            if line == nil then
+                if lineErr ~= nil then
+                    error(lineErr)
+                end
+                break
+            end
+            if line == version then
+                listed = true
+            end
+        end
+    end)
+    local closeOk, exitCode = pcall(function()
+        return handle:close()
+    end)
+    if not readOk then
+        return nil, readErr
+    end
+    if not closeOk then
+        return nil, exitCode
+    end
+    if exitCode ~= true and exitCode ~= 0 then
+        return nil, "exit code " .. tostring(exitCode)
+    end
+    return listed
+end
+
 function linuxCompile(ctx)
     local sdkInfo = ctx.sdkInfo["python"]
     local path = sdkInfo.path
@@ -1855,8 +2044,28 @@ function linuxCompile(ctx)
         error("git clone failed")
     end
     local pyenv_build_path = dest_pyenv_path .. "/plugins/python-build/bin/python-build"
+    local listed, listErr = pythonBuildListsVersion(pyenv_build_path, version)
+    if listed == nil then
+        error("could not read python-build's version list: " .. tostring(listErr))
+    end
+    if not listed then
+        error(
+            "Python "
+                .. version
+                .. " is not a version python-build can build. Run `vfox search python` to list the available versions."
+        )
+    end
+    local definition_path = dest_pyenv_path .. "/plugins/python-build/share/python-build/" .. version
     print("Building python ...")
-    status = os.execute(shellQuote(pyenv_build_path) .. " " .. shellQuote(version) .. " " .. shellQuote(path))
+    -- Pass the definition inside the clone. With a bare version, python-build
+    -- runs a file of that name in the current directory instead.
+    -- The install root can be relative. python-build finds the pyenv patches of the
+    -- version only through an absolute path.
+    local definition_argument = shellQuote(definition_path)
+    if definition_path:sub(1, 1) ~= "/" then
+        definition_argument = '"$PWD"/' .. definition_argument
+    end
+    status = os.execute(shellQuote(pyenv_build_path) .. " " .. definition_argument .. " " .. shellQuote(path))
     if status ~= 0 then
         -- python-build only shows the tail of its log, which is ensurepip's
         -- traceback. The usual cause is a build dependency that is not installed:
@@ -1881,11 +2090,11 @@ function linuxCompile(ctx)
 end
 
 --- Whether PreInstall returned a uv-build archive for this install. PreInstall sets
---- the note of that package to "uv-build", and vfox passes the note on to
+--- the note of that package to "uv-build: <version>", and vfox passes the note on to
 --- PostInstall in sdkInfo, so PostInstall needs no second request to the index.
 function uvBuildNoteArchive(ctx)
     local sdkInfo = ctx.sdkInfo["python"]
-    return sdkInfo ~= nil and sdkInfo.note == "uv-build"
+    return sdkInfo ~= nil and string.match(sdkInfo.note or "", "^uv%-build") ~= nil
 end
 
 function uvBuildInstall(ctx)
@@ -1909,6 +2118,9 @@ function uvBuildInstall(ctx)
         fixShebangLines(extractedPath)
     else
         ensureWindowsUvBuildPip(extractedPath)
+        -- uv-build archives only have python.exe and pythonw.exe. Create the
+        -- python3 aliases the python.org routes get, so python3 runs this version.
+        createPythonAliases(extractedPath, version)
     end
 
     print("Install Python uv-build success!")
@@ -2115,9 +2327,11 @@ local function pyenvVersionNote(version)
     return ""
 end
 
---- Sorts CPython items ({ version = ... }) newest first, by python_version.newer_first.
---- An item whose version does not start with a digit, such as a GraalPy or PyPy name,
---- keeps its place after the CPython releases, in its original order.
+--- Sorts CPython items ({ version = ... }) newest first, by
+--- python_version.order_available: a build whose final release is not listed
+--- yet comes after every final release. An item whose version does not start
+--- with a digit, such as a GraalPy or PyPy name, keeps its place after the
+--- CPython releases, in its original order.
 local function sortNewestFirst(items)
     local releases, others = {}, {}
     for _, item in ipairs(items) do
@@ -2127,9 +2341,7 @@ local function sortNewestFirst(items)
             table.insert(others, item)
         end
     end
-    table.sort(releases, function(a, b)
-        return python_version.newer_first(a.version, b.version)
-    end)
+    python_version.order_available(releases)
     for _, item in ipairs(others) do
         table.insert(releases, item)
     end
@@ -2215,6 +2427,9 @@ function parseVersionFromPyenv()
     table.sort(namedVersions, function(a, b)
         return compare_versions(a, b) > 0
     end)
+    -- After the sort: compare_versions is not a consistent order across distributions, so
+    -- leaving names out first would move the ones that stay.
+    namedVersions = installableNames(namedVersions)
 
     result = sortNewestFirst(releases)
     for _, version in ipairs(namedVersions) do
@@ -2296,6 +2511,52 @@ function fixShebangLines(installPath)
     return fixShebangForVersion(installPath, nil)
 end
 
+--- Lists the files find reports under dir, or returns nil and a reason when find fails.
+--- io.popen drops stderr, so it is merged into stdout. Listed files start with dir;
+--- any other line is a message from find, and the first one goes into the reason.
+local function findFiles(dir, tests)
+    local handle, popenErr = io.popen("find " .. shellQuote(dir) .. " " .. tests .. " 2>&1")
+    if not handle then
+        return nil, popenErr or "could not start find"
+    end
+    local files = {}
+    local message
+    local prefix = dir .. "/"
+    local readOk, readErr = pcall(function()
+        while true do
+            local line, lineErr = handle:read("*l")
+            if line == nil then
+                if lineErr ~= nil then
+                    error(lineErr)
+                end
+                break
+            end
+            if line:sub(1, #prefix) == prefix then
+                files[#files + 1] = line
+            elseif line ~= "" and message == nil then
+                message = line
+            end
+        end
+    end)
+    local closeOk, exitCode = pcall(function()
+        return handle:close()
+    end)
+    if not readOk then
+        return nil, readErr
+    end
+    if not closeOk then
+        return nil, exitCode
+    end
+    if exitCode ~= 0 and exitCode ~= true then
+        local reason = "find exited with " .. tostring(exitCode)
+        if message ~= nil then
+            reason = reason .. ": " .. message
+        end
+        return nil, reason
+    end
+    return files
+end
+
 -- Fix shebang lines for a specific Python version installation
 function fixShebangForVersion(installPath, version)
     local versionInfo = version and (" for version " .. version) or ""
@@ -2312,40 +2573,47 @@ function fixShebangForVersion(installPath, version)
     end
     binDirCheck:close()
 
-    -- Use find command to get all files in bin directory (macOS compatible)
-    local findCmd = "find " .. shellQuote(binPath) .. " -type f -perm +111 2>/dev/null"
-    local findResult = io.popen(findCmd)
-    if not findResult then
-        print("Could not scan bin directory, skipping shebang fix")
+    -- -perm -100 is the owner execute bit, which both GNU find and BSD find
+    -- accept. GNU find rejects -perm +111, and BSD find does not document /mode.
+    local files, findErr = findFiles(binPath, "-type f -perm -100")
+    if files == nil then
+        print("Warning: could not scan bin directory " .. binPath .. ", skipping shebang fix: " .. tostring(findErr))
         return false, 0
+    end
+    if #files == 0 then
+        local allFiles, allErr = findFiles(binPath, "-type f")
+        if allFiles and #allFiles > 0 then
+            print("Warning: no executable files found in " .. binPath .. ", skipping shebang fix")
+            return false, 0
+        elseif allFiles == nil then
+            print("Warning: could not scan bin directory " .. binPath .. ", skipping shebang fix: " .. tostring(allErr))
+            return false, 0
+        end
     end
 
     local fixedCount = 0
     local checkedCount = 0
 
     -- Process each executable file
-    for filePath in findResult:lines() do
-        if filePath and filePath ~= "" then
-            checkedCount = checkedCount + 1
-            -- Check if it's a Python script by examining the first line
-            local file = io.open(filePath, "r")
-            if file then
-                local firstLine = file:read("*l")
-                file:close()
+    for _, filePath in ipairs(files) do
+        checkedCount = checkedCount + 1
+        -- Check if it's a Python script by examining the first line
+        local file = io.open(filePath, "r")
+        if file then
+            local firstLine = file:read("*l")
+            file:close()
 
-                -- Check if it has a shebang line pointing to a temporary directory
-                if firstLine and firstLine:match("^#!/.*%.version%-fox/temp/[^/]+/") then
-                    local filename = filePath:match("([^/]+)$")
-                    print("Fixing shebang in: " .. filename)
-                    if fixSingleShebang(filePath, pythonExecutable) then
-                        fixedCount = fixedCount + 1
-                    end
+            -- Check if it has a shebang line pointing to a temporary directory
+            if firstLine and firstLine:match("^#!/.*%.version%-fox/temp/[^/]+/") then
+                local filename = filePath:match("([^/]+)$")
+                print("Fixing shebang in: " .. filename)
+                if fixSingleShebang(filePath, pythonExecutable) then
+                    fixedCount = fixedCount + 1
                 end
             end
         end
     end
 
-    findResult:close()
     print(
         "Shebang fix completed"
             .. versionInfo

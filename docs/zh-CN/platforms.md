@@ -26,7 +26,7 @@ macOS 有 amd64 和 arm64 资源，Windows 只有 amd64。
 - **CPython 源码构建：** pyenv 列表里的每个 CPython 版本，包括 2.x、预发布版和
   名字以 `t` 结尾的自由线程版本。
 - **GraalPy：** 当前平台和架构有资源的版本，从 GraalPy 22.3 开始。Linux 和
-  macOS 使用 pyenv 提供的版本列表；Windows 列出有 `windows-amd64` 资源的版本。
+  macOS 列出 pyenv 收录的版本名，并去掉当前平台没有资源的版本；Windows 列出有 `windows-amd64` 资源的版本。
   Windows arm64 和 386 不支持。
 - **Windows CPython 安装包：** 当前架构有 EXE 或 MSI 的稳定版本。只有源码的
   安全版本不在列表里，2.5 以前的版本也不列出；预发布安装包的文件名匹配不上稳定
@@ -148,6 +148,23 @@ CPython 来自 python.org。当 python.org 为该架构提供 **EXE** 安装包�
 | --- | --- | --- |
 | 3.12.10 | `python-3.12.10-amd64.exe`，没有 MSI | EXE |
 | 2.7.18 | `python-2.7.18.amd64.msi`，没有 EXE | MSI |
+
+在解包或运行之前，插件会检查下载的安装包，从镜像下载时也一样。文件必须带有 Python Software
+Foundation 的有效 Authenticode 签名，并且其中记录的版本和架构必须与请求的一致，所以旧版本的已签名
+安装包也会被拒绝。python.org 从未给 2.5、2.5.1 和 2.5.2 的安装包签名，插件改为把它们的 SHA-256
+与固定的值比较。没有通过检查的文件会被删除，安装以 `Installer rejected` 停止。
+
+Windows 还必须信任签名所指向的根证书。3.12.10 使用的是
+`Microsoft Identity Verification Root Certificate Authority 2020`，Windows 通过自动根证书更新获得它。
+如果机器无法访问 Windows Update，或者策略关闭了根证书更新，真正的安装包也可能被拒绝，并显示
+`signature status UnknownError` 和根证书不受信任的消息。解决方法是采用下面任意一种，然后重新安装：
+
+- 允许自动根证书更新。
+- 让管理员把 [Microsoft PKI 仓库](https://www.microsoft.com/pkiops/docs/repository.htm)中的这个根证书添加到
+  机器的受信任根证书中。
+- 设置 `VFOX_PYTHON_USE_UV_BUILD=1`，这样不会使用 python.org 安装包。
+
+通过检查后的安装方式取决于安装包的类型：
 
 - **EXE：** 这个文件是一个捆绑包。插件用 `expand.exe` 从捆绑包里解出其中的 MSI，删除
   `launcher.msi`、`path.msi`、`appendpath.msi` 和 `pip.msi`，再用

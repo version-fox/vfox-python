@@ -22,6 +22,7 @@ lib/python_version.lua          version parsing and installed-name matching
 lib/detect_python.lua           the Detect hook's sources and filtering
 tests/*_test.lua                offline hook tests, run by vfox plugin test
 tests/windows_install_layouts.lua  the Windows command paths, with stubbed processes
+tests/windows_installer_check.lua  the installer check on real files, on Windows only
 tests/e2e/                      Go end-to-end suites for Linux and Windows; see e2e.md
 tests/fixtures/                 .python-version files used by the legacy-file test
 .github/workflows/              test, lint, license, e2e and publish
@@ -63,10 +64,13 @@ the index has one; otherwise, and in every other mode, it resolves to the newest
 stable release that `Available({})` names for this mode. An exact version is not
 looked up.
 
-- `version = "latest"` is resolved to the first entry of `Available({})` that is
-  not a free-threaded build. The list is newest CPython first, so this can be a
-  pre-release; a free-threaded build is installed only when its name asks for it,
-  and GraalPy is selected by its full name.
+- `version = "latest"` is resolved to the first standard CPython release in
+  `Available({})`. Final releases are listed newest first: a final release comes
+  before its pre-release and free-threaded build, and a pre-release or free-threaded
+  build whose final release is not listed yet comes after every final release. vfox
+  takes the first entry as `latest`, so this is a standard release whenever the list
+  has one. A free-threaded build is installed only when its name asks for it, and
+  GraalPy is selected by its full name.
 - On Windows, `Available` lists only the exact installer names on the download
   page. PreInstall still sends a HEAD request for the EXE and then for the MSI,
   and stops before any download when neither answers 200, with `Python <version>
@@ -105,15 +109,25 @@ looked up.
   PowerShell on Windows, through `os.execute`, which plugin tests disable. The tests
   that make an index fail replace it, and `tests/index_retry_test.lua` checks both
   commands.
-- `note = "uv-build"`, `"GraalPy"` or `"GraalPy Community"` is shown by vfox.
+- `note` is the source and the resolved version, such as `uv-build: 3.12.16`,
+  `GraalPy: graalpy-24.2.0`, `python-build: 3.11.8` or `python.org: 3.12.10`.
+  PostInstall reads the version from it.
 
 ### PostInstall
 
-`ctx.rootPath` is the vfox home, and `ctx.sdkInfo["python"]` has the version
-directory (`path`) and name (`version`).
+`ctx.rootPath` is the version directory
+(`<vfox home>/cache/python/v-<version>`), and `ctx.sdkInfo["python"]` has the
+`python-<version>` directory inside it (`path`), where Python is installed, and
+the name (`version`). For a copy made with `vfox install --as <name>`, `version`
+is that name, so the hook takes the Python version from `note`
+(`resolvedVersion`).
 
 - On Linux and macOS, pyenv is cloned into `ctx.rootPath .. "/pyenv"` and
-  `python-build <version> <path>` runs. The clone is removed afterwards.
+  `python-build <definition> <path>` runs. `<definition>` is the full path of the
+  version's file in the clone,
+  `<root>/pyenv/plugins/python-build/share/python-build/<version>`, so a file in the
+  current directory named like the version is not run, and definitions in
+  `PYTHON_BUILD_DEFINITIONS` directories are not read. The clone is removed afterwards.
 - On Windows, a CPython EXE's MSIs are unpacked from the cabinet inside the
   installer with `expand.exe`. The MSIs are installed into `path`, the scratch
   folder is removed, and `ensurepip` bootstraps pip. An MSI is installed directly. Alias executables
@@ -124,18 +138,19 @@ directory (`path`) and name (`version`).
   pip shims if the launchers are missing.
 - In uv-build mode, and in the default mode when PreInstall returned an archive,
   vfox has already unpacked the archive. PostInstall takes the archive path when
-  the note that PreInstall set is `uv-build`; vfox passes the note on in `sdkInfo`,
+  the note that PreInstall set starts with `uv-build`; vfox passes the note on in `sdkInfo`,
   so PostInstall does not ask the index again. A source build stops if a Python
   already sits in the install path: vfox clears the directory of a failed or
   interrupted install, so that Python came from an archive, and building over it
-  would replace it silently. The hook repairs shebangs on Unix and ensures pip on
-  Windows. `resolvePythonInstallPath` handles the MSI, uv-build and GraalPy layouts.
+  would replace it silently. The hook repairs shebangs on Unix; on Windows it ensures
+  pip and creates the `python3` aliases. `resolvePythonInstallPath` handles the MSI,
+  uv-build and GraalPy layouts.
 - Paths outside `ctx.rootPath` are rejected for uv-build, so a malformed index
   cannot make the hook write elsewhere.
 - Unless `VFOX_PYTHON_REGISTER_PY_LAUNCHER` is `0`, `false`, `no` or `off`, the
   hook registers the version under `HKCU\Software\Python\VersionFox\<tag>`
   following PEP 514. The tag is
-  the full version, with `-32`/`-arm64` for non-default architectures; several
+  the installed name, with `-32`/`-arm64` for non-default architectures; several
   patch releases can coexist. It never writes `PythonCore`. For GraalPy,
   `SysVersion` is the Python language version and the optional
   `WindowedExecutablePath` is omitted.
@@ -174,9 +189,10 @@ run again, instead of printing "Now using" for a broken install.
 
 - Unix: `PATH = ctx.path .. "/bin"`; for GraalPy, `<prefix>/bin` with the
   prefix resolved from the extracted archive.
-- Windows CPython: `PATH = ctx.path` and `PATH = ctx.path .. "\\Scripts"`.
-- Windows GraalPy: `PATH = <prefix>\\bin` and `PATH = <prefix>\\Scripts`, where
-  `<prefix>` is resolved from the extracted archive.
+- Windows: `PATH = <prefix>`, `PATH = <prefix>\\bin` and `PATH = <prefix>\\Scripts`,
+  with the prefix resolved as above. CPython has `python.exe` in the first directory
+  and GraalPy in the second. Both are always returned: a copy can have any name, and
+  for `vfox use -g` vfox calls the hook before it creates the link in `ctx.path`.
 
 A linked system Python at `/usr` therefore puts `/usr/bin` on `PATH`, where the
 command is `python3`, not `python`. The plugin does not create aliases in a
@@ -271,7 +287,9 @@ local versions = plugin:Available({})
 `tests/windows_install_layouts.lua` is run by GopherLua instead, because it
 executes the real shell scripts in `PostInstall` against stubbed process calls.
 It checks native argument encoding, MSI target quoting, the `%` junction,
-exit-code propagation and every failure path.
+exit-code propagation and every failure path. `tests/windows_installer_check.lua` runs
+the check of python.org installers on genuine, changed and foreign files, so it needs
+Windows; `test.yml` downloads the files and passes their directory in `INSTALLER_DIR`.
 
 The E2E suite lives in `tests/e2e` and is written in Go. The Linux package
 installs CPython from source (`VFOX_PYTHON_USE_UV_BUILD=0`), through the mirror, through uv-build and GraalPy,
@@ -327,8 +345,9 @@ is missing.
   vfox 1.1.0 (checksum-pinned), the GopherLua layouts on Linux, and a real
   install of CPython 3.14.5 through the EXE installer on Windows, with paths full
   of spaces and shell characters, driven by the released vfox 1.0.12. On Windows it
-  also searches through a closed proxy with `VFOX_PYTHON_USE_UV_BUILD=1`, and checks
-  that the index retries wait and then fail after three attempts.
+  also runs the installer check on genuine, changed and foreign files, searches through
+  a closed proxy with `VFOX_PYTHON_USE_UV_BUILD=1`, and checks that the index retries
+  wait and then fail after three attempts.
 - `lint.yml` runs StyLua, LuaLS and actionlint. Its `docs` job runs
   `.github/scripts/check_docs_parity.py`. That check compares the structure of the
   Chinese pages with the English ones, not their sentences: page pairs, `VFOX_*`

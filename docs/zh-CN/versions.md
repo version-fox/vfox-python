@@ -30,9 +30,12 @@ vfox use python@3.12           # 已安装的 3.12.x 里最新的
 最新的匹配项，同一版本时裸名字优先于带 `-system` 等来源后缀的名字。普通请求从不选自由线程
 （`t`）或预发布版，所以 `python@3.13` 不会选到 `python@3.13t`。
 
-`latest` 由 `PreInstall` 解析成 `Available` 返回的、第一个不是自由线程版的版本。列表按从新到旧
-排列，所以它是这个平台列出的最新常规 CPython 版本；有预发布版时，也可能是一个
-预发布版。自由线程版（如 `3.13.18t`）即使比所有常规版本都新，也只有写出名字时才会安装。GraalPy 需要写出完整版本名。在 Linux 和 macOS 的默认模式下，`latest` 不在 uv-build 索引里解析，
+对于 `latest`，vfox 取 `Available` 返回的列表里的第一条，并把这个版本名传给 `PreInstall`。列表把正式版
+排在前面，从新到旧：正式版排在同版本的预发布版和自由线程版之前，尚未有正式版的预发布版或自由线程版则排在
+所有正式版之后。所以只要列表里有正式版，`latest` 就是这个平台列出的最新标准 CPython 正式版。如果
+`PreInstall` 自己收到 `latest`，它会选列表里第一个标准 CPython 正式版；一个也没有时，会停止并提示写出具体
+版本。自由线程版（如 `3.13.18t`）即使比所有标准版都新，也应写出完整名字来安装。GraalPy 需要写出完整版本名。
+在 Linux 和 macOS 的默认模式下，`latest` 不在 uv-build 索引里解析，
 它仍是列表里最新的版本：索引列出该版本时安装它的预编译包；pyenv 列出的版本比索引新时，则从源码编译，
 并打印一行说明。
 
@@ -40,12 +43,13 @@ vfox use python@3.12           # 已安装的 3.12.x 里最新的
 
 | 平台 | 来源 | 列出什么 |
 | --- | --- | --- |
-| Linux、macOS | GitHub 上 pyenv 的 python-build 定义；默认模式下还包括 uv-build 索引 | pyenv 收录的全部版本，包括 CPython、GraalPy、PyPy 和 Conda；默认模式下还包括只有 uv-build 列出的 CPython 版本 |
+| Linux、macOS | GitHub 上 pyenv 的 python-build 定义；默认模式下还包括 uv-build 索引 | pyenv 收录的全部版本，包括 CPython、PyPy 和 Conda，以及当前平台能安装的 GraalPy 版本；默认模式下还包括只有 uv-build 列出的 CPython 版本 |
 | Windows | python.org 下载页和 Oracle 的 GraalPy 发布 | 当前架构的稳定 CPython 安装包，以及 GraalPy 的 Windows amd64 版本 |
 | 任意平台，`VFOX_PYTHON_USE_UV_BUILD=1` | uv-build 索引 | 当前平台、架构和 libc 的 CPython 包 |
 
 在 Linux 和 macOS 的默认模式下，两个列表都列出的 CPython 版本只列一次。最新的版本排在最前面，
-正式版排在它的预发布版和自由线程构建之前。每个安装用哪种来源，由 PreInstall 决定，而不是由列表决定：见 [uv.md](uv.md)。
+正式版排在它的预发布版和自由线程构建之前。尚未有正式版的预发布版或自由线程构建排在所有正式版之后，
+因此有正式版时第一条一定是正式版。每个安装用哪种来源，由 PreInstall 决定，而不是由列表决定：见 [uv.md](uv.md)。
 
 Windows 上，插件只读一次下载页，然后按当前架构只留下安装包名完全匹配的条目：
 `python-<版本>-amd64.exe`，386 上是 `python-<版本>.exe`，arm64 上是
@@ -56,12 +60,13 @@ Python Manager 和重复的架构条目都不会留下。2.5 以前的版本不�
 
 Linux 和 macOS 不从 python.org 取版本列表。插件先向 GitHub API 询问 pyenv
 最新 release 的 tag，再读取该 tag 下 `plugins/python-build/share/python-build`
-里的文件；每个文件就是一个版本名，整个目录都会列出。设置了 `GITHUB_TOKEN` 或
+里的文件；每个文件就是一个版本名。除了当前平台不能安装的 GraalPy 版本名（见
+[GraalPy](graalpy.md)），其余全部列出。设置了 `GITHUB_TOKEN` 或
 `GH_TOKEN` 时，两个请求都会带上它，以提高 GitHub 的匿名访问限额；GitHub 返回
 403 时不会重试，429 会像其他索引请求一样重试；两种情况下错误信息都会写明这两个变量。
 如果 GitHub 以 401 拒绝了令牌（例如令牌已过期），插件会打印警告，并在不带令牌的情况下重新读取列表。CPython
 用这个 tag 里的 `python-build` 构建；GraalPy 从 Oracle 的发布压缩包下载并解压。
-这个列表和 `pyenv install --list` 显示的一样，所以也包含 GraalPy、PyPy、Conda
+除了这些 GraalPy 版本名，这个列表和 `pyenv install --list` 显示的一样，所以也包含 GraalPy、PyPy、Conda
 等非 CPython 发行版。插件只文档化和测试 CPython 与 GraalPy；其他条目取决于
 pyenv 自己的定义。在较新的发行版上安装很老的 CPython 版本时，源码可能已经编译
 不过；编译输出会指出缺少的头文件或编译器。
