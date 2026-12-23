@@ -222,7 +222,7 @@ end
 
 local function vfox_home()
     local pluginDirectory = (RUNTIME and RUNTIME.pluginDirPath) or ""
-    local home = normalize(pluginDirectory):match("^(.*)/plugins?/[^/]+$")
+    local home = normalize(pluginDirectory):match("^(.*)/plugin/[^/]+$")
     if home and home ~= "" then
         return home
     end

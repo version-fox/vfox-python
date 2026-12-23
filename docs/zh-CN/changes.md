@@ -2,6 +2,10 @@
 
 [中文](changes.md) | [English](../changes.md)
 
+## 未发布
+
+- Detect 不再将 `~/.version-fox/cache` 下的 Python 作为外部安装提供。
+
 ## 0.6.5
 
 - 加固版本与安装边界：`latest` 不再选中预发布版或命名实现；GraalPy 与链接安装按真实发布版本排序；uv/asdf 平台后缀不会泄漏进 `.python-version` 请求；精确源码安装会读取最新 pyenv tag。uv-build 的嵌套安装目录现在会正确加入 `PATH`，`PreUse` 会拒绝缺少 `bin/python` 的损坏安装，Unix 构建和诊断命令会引用含空格或 shell 字符的路径。

@@ -2,6 +2,10 @@
 
 [中文](zh-CN/changes.md) | [English](changes.md)
 
+## Unreleased
+
+- Detect no longer offers a Python under `~/.version-fox/cache` as an external installation.
+
 ## 0.6.5
 
 - Hardened version and installation edge cases: `latest` now ignores pre-releases and
