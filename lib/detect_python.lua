@@ -222,7 +222,7 @@ end
 
 local function vfox_home()
     local pluginDirectory = (RUNTIME and RUNTIME.pluginDirPath) or ""
-    local home = normalize(pluginDirectory):match("^(.*)/plugins/[^/]+$")
+    local home = normalize(pluginDirectory):match("^(.*)/plugins?/[^/]+$")
     if home and home ~= "" then
         return home
     end
@@ -230,7 +230,12 @@ local function vfox_home()
     if configured and configured ~= "" then
         return normalize(configured)
     end
-    return normalize(join(home_dir(), ".vfox"))
+    local userHome = home_dir()
+    local legacyHome = join(userHome, ".version-fox")
+    if userHome ~= "" and path_exists(join(legacyHome, ".")) then
+        return normalize(legacyHome)
+    end
+    return normalize(join(userHome, ".vfox"))
 end
 
 --- Whether a prefix is a directory vfox itself manages. Such an installation

@@ -17,14 +17,16 @@
 -- cannot read must all stay out of the result.
 local test = require("vfox.test")
 
+local legacyHome = "/home/test/.version-fox"
+local managed = legacyHome .. "/cache/python/v-3.15.3/python-3.15.3"
 local uv = "/home/test/.local/share/uv/python"
 local plugin = test.load({
     os = "linux",
     arch = "amd64",
     env = {
         HOME = "/home/test",
-        PATH = "/usr/local/bin:/usr/bin:/opt/graalpy-24.2.0/bin:/opt/graalpy-community-24.2.0/bin:/opt/graalpy3.13-25.5.5/bin:/home/test/.vfox/sdks/python/v-3.12.9/bin:/home/test/project/.venv/bin",
-        VFOX_HOME = "/home/test/.vfox",
+        PATH = "/usr/local/bin:/usr/bin:/opt/graalpy-24.2.0/bin:/opt/graalpy-community-24.2.0/bin:/opt/graalpy3.13-25.5.5/bin:/home/test/.vfox/sdks/python/v-3.12.9/bin:/home/test/project/.venv/bin:" .. managed .. "/bin",
+        VFOX_HOME = false,
         XDG_DATA_HOME = false,
         -- GitHub Actions passes empty strings for unset values; the default
         -- roots under HOME must still be used.
@@ -61,7 +63,9 @@ local function install(executable, version, prefix, base, resolved, flags)
     return output(version, prefix, base, resolved or executable, flags)
 end
 
+local executable = managed .. "/bin/python3"
 local outputs = {
+    [executable] = install(executable, "3.15.3", managed),
     ["/usr/bin/python3"] = install("/usr/bin/python3", "3.12.3", "/usr", "/usr", "/usr/bin/python3.12"),
     ["/usr/bin/python"] = install("/usr/bin/python", "3.12.3", "/usr", "/usr", "/usr/bin/python3.12"),
     ["/usr/local/bin/python3"] = install(
@@ -189,7 +193,21 @@ io.popen = function(command, mode)
     return handle({})
 end
 
+local pluginDirectory = RUNTIME.pluginDirPath
+for _, layout in ipairs({ "plugin", "plugins" }) do
+    RUNTIME.pluginDirPath = legacyHome .. "/" .. layout .. "/python"
+    for _, item in ipairs(plugin:Detect({})) do
+        assert(item.path ~= managed, "Detect offered a managed interpreter from the " .. layout .. " layout")
+    end
+end
+RUNTIME.pluginDirPath = pluginDirectory
+files[legacyHome .. "/."] = true
+for _, item in ipairs(plugin:Detect({})) do
+    assert(item.path ~= managed, "Detect offered a managed interpreter from the legacy home fallback")
+end
+
 local found = plugin:Detect({})
+RUNTIME.pluginDirPath = pluginDirectory
 assert(#found == 9, tostring(#found))
 local by_version = {}
 for _, item in ipairs(found) do
