@@ -9,6 +9,10 @@
   and architecture; the unsigned installers of 2.5 to 2.5.2 are compared with a pinned
   SHA-256. A mirror that serves any other file now fails the install with
   `Installer rejected`. See [Platforms](platforms.md#windows).
+- The version list now places a pre-release or free-threaded build whose final
+  release is not listed after every final release. vfox resolves `@latest` from the
+  first entry before PreInstall runs, so `vfox install python@latest` now installs
+  the newest standard release instead of a newer pre-release such as `3.16.0a3`.
 - On macOS, `vfox link --detect python` now lists a python.org Python once, as
   `-pythonorg`, instead of also as `-local` or `-system`. A Homebrew Python on an
   Intel Mac is now `-brew` instead of `-local`.
