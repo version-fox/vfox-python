@@ -77,6 +77,9 @@ and calls `PostInstall`:
   at the temporary build directory.
 - On Windows, if the archive has `ensurepip` but no pip command, pip is
   installed and `pip.cmd`/`pip3.cmd` shims are created.
+- On Windows `python.exe` is copied to `python3.exe`, `python312.exe` and
+  `python3.12.exe` (for 3.12), and `pythonw.exe` to the matching `pythonw` names,
+  so `python3` runs this version.
 
 The archive download belongs to vfox, not to this plugin. vfox 1.1.0 has no setting
 for retrying a download, and the plugin cannot retry it, so run the install again if

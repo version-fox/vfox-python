@@ -128,8 +128,9 @@ directory (`path`) and name (`version`).
   so PostInstall does not ask the index again. A source build stops if a Python
   already sits in the install path: vfox clears the directory of a failed or
   interrupted install, so that Python came from an archive, and building over it
-  would replace it silently. The hook repairs shebangs on Unix and ensures pip on
-  Windows. `resolvePythonInstallPath` handles the MSI, uv-build and GraalPy layouts.
+  would replace it silently. The hook repairs shebangs on Unix; on Windows it ensures
+  pip and creates the `python3` aliases. `resolvePythonInstallPath` handles the MSI,
+  uv-build and GraalPy layouts.
 - Paths outside `ctx.rootPath` are rejected for uv-build, so a malformed index
   cannot make the hook write elsewhere.
 - Unless `VFOX_PYTHON_REGISTER_PY_LAUNCHER` is `0`, `false`, `no` or `off`, the
