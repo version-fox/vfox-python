@@ -84,22 +84,27 @@ local function ctx(version)
 end
 
 -- A version that python-build does not define stops before the build and names
--- the version and `vfox search python`, without the build dependency hint.
-state.commands = {}
-state.definitions = "3.12.16\n3.13.18\n"
-state.definitionsExit = 0
-local ok, err = pcall(linuxCompile, ctx("3.13.99"))
-assert(not ok, "an undefined version must stop the build")
-err = tostring(err)
-assert(err:find("3.13.99", 1, true), err)
-assert(err:find("vfox search python", 1, true), err)
-assert(not err:find("build dependency", 1, true), err)
-assert(#state.commands == 1, table.concat(state.commands, "\n"))
-assert(state.commands[1]:find("git ", 1, true), state.commands[1])
+-- the version and `vfox search python`, without the build dependency hint. A
+-- longer name that starts with the version, such as 3.13.18 for 3.13.1, is not it.
+local ok, err
+for _, version in ipairs({ "3.13.99", "3.13.1", "3.16.0" }) do
+    state.commands = {}
+    state.definitions = "3.12.16\n3.13.18\n3.16.0a3\n"
+    state.definitionsExit = 0
+    ok, err = pcall(linuxCompile, ctx(version))
+    assert(not ok, version .. ": an undefined version must stop the build")
+    err = tostring(err)
+    assert(err:find("Python " .. version .. " is not a version python-build can build", 1, true), err)
+    assert(err:find("vfox search python", 1, true), err)
+    assert(not err:find("build dependency", 1, true), err)
+    assert(#state.commands == 1, table.concat(state.commands, "\n"))
+    assert(state.commands[1]:find("git ", 1, true), state.commands[1])
+end
 
--- A defined version whose build fails keeps the missing build dependency hint.
+-- A defined version whose build fails keeps the missing build dependency hint,
+-- wherever the version is in the list.
 state.commands = {}
-state.definitions = "3.13.18\n"
+state.definitions = "3.12.16\n3.13.18\n3.16.0a3\n"
 state.definitionsExit = 0
 state.buildExit = 1
 ok, err = pcall(linuxCompile, ctx("3.13.18"))
