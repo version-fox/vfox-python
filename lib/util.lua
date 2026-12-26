@@ -56,6 +56,7 @@ local UV_BUILD_ENV = "VFOX_PYTHON_USE_UV_BUILD"
 local UV_BUILD_MIRROR_ENV = "VFOX_PYTHON_UV_BUILD_MIRROR"
 
 local GRAALPY_RELEASES_URL = "https://api.github.com/repos/oracle/graalpython/releases?per_page=100"
+local GRAALPY_MAX_PAGES = 20
 local GRAALPY_WINDOWS_SUFFIX = "-windows-amd64.zip"
 
 -- download source
@@ -1651,6 +1652,59 @@ local function gitHubApiHeaders()
     return headers
 end
 
+--- The next page a GitHub `Link` header names, or nil on the last page. The request
+--- carries the token, so only the API itself is followed.
+local function nextGitHubPage(resp)
+    if type(resp.headers) ~= "table" then
+        return nil
+    end
+    for name, value in pairs(resp.headers) do
+        if type(name) == "string" and string.lower(name) == "link" and type(value) == "string" then
+            for url, parameters in string.gmatch(value, "<([^>]*)>([^,]*)") do
+                if parameters:find('rel="next"', 1, true) and url:find("https://api.github.com/", 1, true) == 1 then
+                    return url
+                end
+            end
+        end
+    end
+    return nil
+end
+
+--- Every GraalPy release, from all pages of the list. A page that cannot be read is an
+--- error, because a list that is cut short looks like releases that do not exist.
+local function readGraalPyReleasePages()
+    local headers = gitHubApiHeaders()
+    local result, pages = {}, 0
+    ---@type string|nil
+    local url = GRAALPY_RELEASES_URL
+    while url ~= nil do
+        pages = pages + 1
+        if pages > GRAALPY_MAX_PAGES then
+            error("Failed to list GraalPy releases: more than " .. GRAALPY_MAX_PAGES .. " pages")
+        end
+        local resp, err = http.get({ url = url, headers = headers })
+        if resp ~= nil and resp.status_code == 401 and headers["Authorization"] ~= nil then
+            if not graalPyRejectedTokenWarned then
+                print("Warning: GitHub rejected GITHUB_TOKEN or GH_TOKEN. Reading the GraalPy releases without it.")
+                graalPyRejectedTokenWarned = true
+            end
+            headers["Authorization"] = nil
+            resp, err = http.get({ url = url, headers = headers })
+        end
+        if err ~= nil or resp == nil then
+            error("Failed to list GraalPy releases: " .. tostring(err or "empty response"))
+        end
+        if resp.status_code ~= 200 then
+            error("Failed to list GraalPy releases: HTTP " .. tostring(resp.status_code))
+        end
+        for _, release in ipairs(json.decode(resp.body)) do
+            table.insert(result, release)
+        end
+        url = nextGitHubPage(resp)
+    end
+    return result
+end
+
 --- Lists the GraalPy releases that publish an asset for `suffix`. The GitHub
 --- API is the source of truth for both the asset name and the release tag,
 --- because 25.3.4.1 is published under the tag graal-25.3.4.
@@ -1659,32 +1713,8 @@ local function getGraalPyReleases(suffix)
         return graalPyReleaseCaches[suffix]
     end
 
-    local headers = gitHubApiHeaders()
-    local resp, err = http.get({
-        url = GRAALPY_RELEASES_URL,
-        headers = headers,
-    })
-    if resp ~= nil and resp.status_code == 401 and headers["Authorization"] ~= nil then
-        if not graalPyRejectedTokenWarned then
-            print("Warning: GitHub rejected GITHUB_TOKEN or GH_TOKEN. Reading the GraalPy releases without it.")
-            graalPyRejectedTokenWarned = true
-        end
-        headers["Authorization"] = nil
-        resp, err = http.get({
-            url = GRAALPY_RELEASES_URL,
-            headers = headers,
-        })
-    end
-    if err ~= nil or resp == nil then
-        error("Failed to list GraalPy releases: " .. tostring(err or "empty response"))
-    end
-    if resp.status_code ~= 200 then
-        error("Failed to list GraalPy releases: HTTP " .. tostring(resp.status_code))
-    end
-
-    local releases = json.decode(resp.body)
     local result, seen = {}, {}
-    for _, release in ipairs(releases) do
+    for _, release in ipairs(readGraalPyReleasePages()) do
         if type(release) == "table" and type(release.assets) == "table" then
             for _, asset in ipairs(release.assets) do
                 local name = asset.name
@@ -1697,7 +1727,7 @@ local function getGraalPyReleases(suffix)
                     and not name:find("-jvm-", 1, true)
                     and isHttpsUrl(url)
                 then
-                    local version = name:sub(1, #name - #suffix)
+                    local version = name:sub(1, #name - #suffix):gsub("^graalpython%-23%.0%.", "graalpy-23.0.")
                     if parseGraalPyVersion(version) and not seen[version] then
                         seen[version] = true
                         result[#result + 1] = {
@@ -1712,7 +1742,10 @@ local function getGraalPyReleases(suffix)
         end
     end
 
-    graalPyReleaseCaches[suffix] = result
+    -- An empty list is not kept: a later call may get the real one.
+    if #result > 0 then
+        graalPyReleaseCaches[suffix] = result
+    end
     return result
 end
 
@@ -1744,6 +1777,9 @@ end
 
 local function graalPyConstructedRelease(version, parsed, platform)
     local asset = graalPyAssetPrefix(version, parsed) .. "-" .. parsed.release .. platform.suffix
+    -- Oracle named the 23.0 files graalpython-23.0.x, although the directory inside
+    -- them and the pyenv name are graalpy-23.0.x.
+    asset = asset:gsub("^graalpy%-23%.0%.", "graalpython-23.0.")
     local major = tonumber(parsed.release:match("^(%d+)"))
     local tagPrefix = (major ~= nil and major <= 22) and "vm-" or "graal-"
     local tags = { parsed.release }
@@ -1762,8 +1798,9 @@ end
 --- checksum is verified before it is used.
 function graalPyPreInstall(version)
     local parsed = parseGraalPyVersion(version)
-    if parsed == nil then
-        error("Unsupported GraalPy version: " .. version)
+    -- graalpy-dev is a pyenv name for a nightly build, which has no release archive.
+    if parsed == nil or not parsed.release:match("^%d") then
+        error("Unsupported GraalPy version: " .. version .. ". Install a release that `vfox search python` lists.")
     end
 
     local platform = graalPyPlatform()
@@ -1814,6 +1851,45 @@ function graalPyPreInstall(version)
 
     local detail = apiError and (": " .. tostring(apiError)) or ""
     error("No GraalPy " .. platform.archiveSuffix:sub(2) .. " build found for " .. version .. detail)
+end
+
+--- Leaves out the pyenv names of GraalPy releases that cannot be installed on the running
+--- platform. PreInstall downloads a graalpy-* archive and never builds it, so the name needs
+--- an archive. pyenv installs the legacy graalpython-* names, on 64-bit x86 only. When the
+--- releases cannot be read, or none has an archive, every numbered name stays, since an
+--- install does not depend on that list.
+local function installableNames(names)
+    local platform = graalPyPlatform()
+    local legacy = platform ~= nil
+        and (platform.archiveSuffix == "-linux-amd64" or platform.archiveSuffix == "-macos-amd64")
+    local available
+    local result = {}
+    for _, name in ipairs(names) do
+        local parsed = parseGraalPyVersion(name)
+        if parsed == nil then
+            if legacy or not isGraalPyVersion(name) then
+                table.insert(result, name)
+            end
+        elseif platform ~= nil and parsed.release:match("^%d") then
+            if available == nil then
+                available = {}
+                local ok, releases = pcall(getGraalPyReleases, platform.suffix)
+                if ok and #releases > 0 then
+                    for _, release in ipairs(releases) do
+                        available[release.version] = true
+                    end
+                else
+                    local reason = ok and "the release list names no archive for this platform" or tostring(releases)
+                    print("Warning: Could not check which GraalPy releases have an archive: " .. reason)
+                    available = false
+                end
+            end
+            if not available or available[name] then
+                table.insert(result, name)
+            end
+        end
+    end
+    return result
 end
 
 function parseGraalPyWindowsVersions()
@@ -2303,6 +2379,9 @@ function parseVersionFromPyenv()
     table.sort(namedVersions, function(a, b)
         return compare_versions(a, b) > 0
     end)
+    -- After the sort: compare_versions is not a consistent order across distributions, so
+    -- leaving names out first would move the ones that stay.
+    namedVersions = installableNames(namedVersions)
 
     result = sortNewestFirst(releases)
     for _, version in ipairs(namedVersions) do

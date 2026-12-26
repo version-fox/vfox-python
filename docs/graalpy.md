@@ -62,15 +62,19 @@ does not need a network download. On Windows the archive is a `.zip`;
 `python.exe` stays under `bin`, and the plugin adds both `bin` and `Scripts` to
 `PATH`.
 
-The Linux and macOS *version list* still comes from pyenv, but the GraalPy
-download and installation are direct. No C toolchain is needed.
+The Linux and macOS *version list* still comes from pyenv, without the GraalPy
+names that have no archive for the platform. The GraalPy download and installation
+are direct. No C toolchain is needed. The legacy names `graalpython-20.1.0` to
+`graalpython-22.2.0` are installed by pyenv, which has them for x86_64 only, so they
+are listed only on Linux x86_64 and macOS Intel.
 
 Oracle describes Windows support as experimental. Some packages with native
 extensions may not have a GraalPy build.
 
-On Windows, `vfox search python` reads the GraalPy release list from the GitHub
-API. Set `GITHUB_TOKEN` or `GH_TOKEN` to raise GitHub's anonymous rate limit.
-Installing a named version does not depend on that list: the plugin constructs
+On every platform, `vfox search python` reads the GraalPy release list from the
+GitHub API. Set `GITHUB_TOKEN` or `GH_TOKEN` to raise GitHub's anonymous rate limit.
+If the list cannot be read, Linux and macOS print a warning and list every GraalPy
+release pyenv has. Installing a named version does not depend on that list: the plugin constructs
 the official asset URL and verifies its `.sha256` file.
 
 `VFOX_PYTHON_MIRROR` and `VFOX_PYTHON_UV_BUILD_MIRROR` do not apply to GraalPy

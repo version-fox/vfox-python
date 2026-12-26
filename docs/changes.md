@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- On Linux and macOS, `vfox search python` lists only the GraalPy names that can be
+  installed on the platform. `graalpy-23.0.0` now installs, and `graalpy-dev` is no
+  longer listed. The check reads the GraalPy release list from the GitHub API, one
+  more request per listing. See [GraalPy](graalpy.md).
 - The version list now places a pre-release or free-threaded build whose final
   release is not listed after every final release. vfox resolves `@latest` from the
   first entry before PreInstall runs, so `vfox install python@latest` now installs
