@@ -142,9 +142,8 @@ local ok, fixed = fixShebangForVersion("/install", "3.12.0")
 local output = table.concat(state.printed, "\n")
 assert(ok == true and fixed == 2, tostring(ok) .. " " .. tostring(fixed))
 assert(#state.popenCommands == 1, table.concat(state.popenCommands, "\n"))
-assert(state.popenCommands[1] == "find '/install/bin' -type f -perm -100", state.popenCommands[1])
+assert(state.popenCommands[1] == "find '/install/bin' -type f -perm -100 2>&1", state.popenCommands[1])
 assert(not state.popenCommands[1]:find("+111", 1, true), state.popenCommands[1])
-assert(not state.popenCommands[1]:find("2>/dev/null", 1, true), state.popenCommands[1])
 assert(output:find("Checked 3 files, fixed 2 files.", 1, true), output)
 assert(output:find("Fixing shebang in: pip", 1, true), output)
 assert(
@@ -182,7 +181,7 @@ ok, fixed = fixShebangForVersion("/install", "3.12.0")
 output = table.concat(state.printed, "\n")
 assert(ok == false and fixed == 0, tostring(ok) .. " " .. tostring(fixed))
 assert(#state.popenCommands == 2, table.concat(state.popenCommands, "\n"))
-assert(state.popenCommands[2] == "find '/install/bin' -type f", state.popenCommands[2])
+assert(state.popenCommands[2] == "find '/install/bin' -type f 2>&1", state.popenCommands[2])
 assert(output:find("Warning: no executable files found in /install/bin", 1, true), output)
 assert(not output:find("Checked 0 files", 1, true), output)
 
@@ -194,6 +193,13 @@ for _, failure in ipairs({
     { result = { lines = { "/install/bin/pip" }, readError = "read failed" }, reason = "read failed" },
     { result = { lines = { "/install/bin/pip" }, closeError = "close failed" }, reason = "close failed" },
     { result = { lines = { "/install/bin/pip" }, exit = 1 }, reason = "find exited with 1" },
+    {
+        result = {
+            lines = { "/install/bin/pip", "", "find: '/install/bin/x': Permission denied", "find: second" },
+            exit = 1,
+        },
+        reason = "find exited with 1: find: '/install/bin/x': Permission denied",
+    },
 }) do
     for _, results in ipairs({ { failure.result }, { { lines = {} }, failure.result } }) do
         local label = failure.reason .. " in listing " .. #results
@@ -210,9 +216,10 @@ for _, failure in ipairs({
     end
 end
 
--- A close that reports success as true is accepted, and a blank line is not a file.
+-- A close that reports success as true is accepted, and a blank line or a message
+-- from find is not a file.
 resetFiles()
-resetRun({ { lines = { "/install/bin/pip", "", "/install/bin/python" }, exit = true } })
+resetRun({ { lines = { "find: a warning", "/install/bin/pip", "", "/install/bin/python" }, exit = true } })
 ok, fixed = fixShebangForVersion("/install", "3.12.0")
 output = table.concat(state.printed, "\n")
 assert(ok == true and fixed == 1, tostring(ok) .. " " .. tostring(fixed))

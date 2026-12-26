@@ -2296,13 +2296,17 @@ function fixShebangLines(installPath)
     return fixShebangForVersion(installPath, nil)
 end
 
---- Runs find and returns its output lines, or nil and a reason when find fails.
-local function findFiles(command)
-    local handle, popenErr = io.popen(command)
+--- Lists the files find reports under dir, or returns nil and a reason when find fails.
+--- io.popen drops stderr, so it is merged into stdout. Listed files start with dir;
+--- any other line is a message from find, and the first one goes into the reason.
+local function findFiles(dir, tests)
+    local handle, popenErr = io.popen("find " .. shellQuote(dir) .. " " .. tests .. " 2>&1")
     if not handle then
         return nil, popenErr or "could not start find"
     end
-    local lines = {}
+    local files = {}
+    local message
+    local prefix = dir .. "/"
     local readOk, readErr = pcall(function()
         while true do
             local line, lineErr = handle:read("*l")
@@ -2312,8 +2316,10 @@ local function findFiles(command)
                 end
                 break
             end
-            if line ~= "" then
-                lines[#lines + 1] = line
+            if line:sub(1, #prefix) == prefix then
+                files[#files + 1] = line
+            elseif line ~= "" and message == nil then
+                message = line
             end
         end
     end)
@@ -2327,9 +2333,13 @@ local function findFiles(command)
         return nil, exitCode
     end
     if exitCode ~= 0 and exitCode ~= true then
-        return nil, "find exited with " .. tostring(exitCode)
+        local reason = "find exited with " .. tostring(exitCode)
+        if message ~= nil then
+            reason = reason .. ": " .. message
+        end
+        return nil, reason
     end
-    return lines
+    return files
 end
 
 -- Fix shebang lines for a specific Python version installation
@@ -2350,13 +2360,13 @@ function fixShebangForVersion(installPath, version)
 
     -- -perm -100 is the owner execute bit, which both GNU find and BSD find
     -- accept. GNU find rejects -perm +111, and BSD find does not document /mode.
-    local files, findErr = findFiles("find " .. shellQuote(binPath) .. " -type f -perm -100")
+    local files, findErr = findFiles(binPath, "-type f -perm -100")
     if files == nil then
         print("Warning: could not scan bin directory " .. binPath .. ", skipping shebang fix: " .. tostring(findErr))
         return false, 0
     end
     if #files == 0 then
-        local allFiles, allErr = findFiles("find " .. shellQuote(binPath) .. " -type f")
+        local allFiles, allErr = findFiles(binPath, "-type f")
         if allFiles and #allFiles > 0 then
             print("Warning: no executable files found in " .. binPath .. ", skipping shebang fix")
             return false, 0
