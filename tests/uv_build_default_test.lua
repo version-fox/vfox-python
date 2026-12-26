@@ -365,6 +365,28 @@ ok, err = pcall(function()
 end)
 assert(not ok and tostring(err):find("/arm/gnu", 1, true), tostring(err))
 
+-- Without an answer from getconf, or when it cannot be run, the host stays unknown.
+for _, longBit in ipairs({ "", false }) do
+    io.popen = function(command)
+        local output = command == "uname -m 2>/dev/null" and "aarch64\n" or longBit
+        if not output then
+            return nil
+        end
+        return {
+            read = function()
+                return output
+            end,
+            close = function()
+                return 0
+            end,
+        }
+    end
+    ok, err = pcall(function()
+        plugin:PreInstall({ version = "3.12.16" })
+    end)
+    assert(not ok and tostring(err):find("/arm/gnu", 1, true), tostring(err))
+end
+
 -- An explicit gnueabi override selects the soft-float build instead.
 io.popen = function(command)
     if command == "uname -m 2>/dev/null" then
