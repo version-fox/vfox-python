@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- On Linux, the shebang repair after an install and on `vfox use` works again. GNU find
+  rejects the old `-perm +111` test, so 0 files were checked. Scripts are now listed with
+  `find -perm -100`, and a `find` that fails is reported with its own message.
 - On macOS, `vfox link --detect python` now lists a python.org Python once, as
   `-pythonorg`, instead of also as `-local` or `-system`. A Homebrew Python on an
   Intel Mac is now `-brew` instead of `-local`.

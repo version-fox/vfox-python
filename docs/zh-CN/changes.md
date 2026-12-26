@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- Linux 上，安装后和 `vfox use` 时的 shebang 修复重新生效。GNU find 不接受原来的 `-perm +111`，
+  所以之前检查了 0 个文件。现在用 `find -perm -100` 列出脚本；`find` 失败时，警告里会带上它自己的错误信息。
 - macOS 上，`vfox link --detect python` 现在只把 python.org 的 Python 列出一次，后缀为 `-pythonorg`，
   不再另外列为 `-local` 或 `-system`。Intel Mac 上 Homebrew 的 Python 现在是 `-brew`，不再是 `-local`。
 
