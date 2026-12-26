@@ -28,10 +28,12 @@ python.org Windows release page; a mirror changes downloads, not which versions 
 When the variable is set, the plugin also sets
 `PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM=1`. This makes python-build take
 python.org URLs from the mirror under the same path. It does not skip checksum
-verification: python-build still checks each source archive against the
-checksum recorded in pyenv's definition. The mirror must serve the same files
-as python.org, with the same bytes; a mirror that serves different bytes fails
-the build with a checksum mismatch.
+verification for the source build on Linux and macOS: python-build still checks
+each source archive against the checksum recorded in pyenv's definition, and a
+mirror that serves different bytes fails the build with a checksum mismatch.
+
+On Windows, the plugin does not verify the installer it downloads before it
+unpacks and runs it. Only use a mirror you trust.
 
 ### What the mirror needs
 
@@ -41,17 +43,19 @@ The mirror must mirror the files and bytes of
 ```
 <mirror>/
   3.12.2/
-    Python-3.12.2.tar.xz
+    Python-3.12.2.tar.xz         # needed on Windows too
     Python-3.12.2.tar.bz2        # when the release only has bz2
     python-3.12.2-amd64.exe      # Windows
   3.4.4/
-    Python-3.4.4.tar.xz
+    Python-3.4.4.tar.xz          # needed on Windows too
     python-3.4.4.amd64.msi       # Windows releases that only have an MSI
 ```
 
 Not every version has every file. `VFOX_PYTHON_MIRROR` applies to both the
-source and the Windows installer paths, so a mirror used on both platforms must
-carry both.
+source and the Windows installer paths. A mirror for Linux and macOS needs only
+the source archives. A mirror for Windows needs both: `PreInstall` asks for the
+source archive to check that the version is released, before it looks for the
+installer.
 
 ## uv-build
 

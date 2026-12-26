@@ -111,7 +111,8 @@ looked up.
 
 `ctx.rootPath` is the version directory
 (`<vfox home>/cache/python/v-<version>`), and `ctx.sdkInfo["python"]` has the
-same directory (`path`) and name (`version`).
+`python-<version>` directory inside it (`path`), where Python is installed, and
+the name (`version`).
 
 - On Linux and macOS, pyenv is cloned into `ctx.rootPath .. "/pyenv"` and
   `python-build <version> <path>` runs. The clone is removed afterwards.
