@@ -164,6 +164,8 @@ Windows 还必须信任签名所指向的根证书。3.12.10 使用的是
   机器的受信任根证书中。
 - 设置 `VFOX_PYTHON_USE_UV_BUILD=1`，这样不会使用 python.org 安装包。
 
+通过检查后的安装方式取决于安装包的类型：
+
 - **EXE：** 这个文件是一个捆绑包。插件用 `expand.exe` 从捆绑包里解出其中的 MSI，删除
   `launcher.msi`、`path.msi`、`appendpath.msi` 和 `pip.msi`，再用
   `msiexec /quiet /a <msi> TargetDir=<目录>` 把其余的 MSI 安装进 `python-<版本>` 目录，然后删除临时目录，最后运行

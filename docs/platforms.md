@@ -192,6 +192,8 @@ trusted. To fix it, do one of these and install again:
   the machine's trusted roots.
 - Set `VFOX_PYTHON_USE_UV_BUILD=1`, which does not use the python.org installer.
 
+How a file that passes is installed depends on its kind:
+
 - **EXE:** the file is a bundle. The plugin unpacks its MSIs from the cabinet inside
   the bundle with `expand.exe`, deletes `launcher.msi`, `path.msi`, `appendpath.msi`
   and `pip.msi`, and installs the remaining MSIs into the `python-<version>` directory
