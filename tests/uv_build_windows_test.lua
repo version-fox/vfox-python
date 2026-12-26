@@ -97,11 +97,12 @@ local function copyTargets()
     return targets
 end
 
-local function runInstall(installPath, version)
+local function runInstall(installPath, version, prefix)
+    prefix = prefix or installPath
     commands = {}
     present = {
-        [installPath .. "\\python.exe"] = true,
-        [installPath .. "\\Scripts\\pip.exe"] = true,
+        [prefix .. "\\python.exe"] = true,
+        [prefix .. "\\Scripts\\pip.exe"] = true,
     }
     local ok, err = pcall(uvBuildInstall, {
         rootPath = "C:\\vfox",
@@ -136,15 +137,29 @@ local prefix = "C:\\vfox\\cache\\python\\v-3.12.16\\python-3.12.16"
 runInstall(prefix, "3.12.16")
 assertAliases(copyTargets(), prefix, "3.12.16")
 
--- The nested archive layout resolves the payload directory first, and the
--- free-threaded version gets python3.exe as well.
+-- When the archive is unpacked below the SDK path, the aliases go next to its
+-- python.exe, not into the SDK path. A free-threaded version gets python3.exe as well.
 local version = "3.13.18t"
 local root = "C:\\vfox\\cache\\python\\v-" .. version
 local nestedPrefix = root .. "/python-" .. version
-runInstall(nestedPrefix, version)
+runInstall(root, version, nestedPrefix)
 local targets = copyTargets()
 assertAliases(targets, nestedPrefix, version)
 assert(targets[1] == nestedPrefix .. "\\python3.exe", tostring(targets[1]))
+
+-- Linux and macOS archives already have bin/python3, so nothing is copied there.
+OS_TYPE = "linux"
+local realFixShebangLines = fixShebangLines
+fixShebangLines = function() end
+commands = {}
+present = { ["/home/test/vfox/python-3.12.16/bin/python"] = true }
+uvBuildInstall({
+    rootPath = "/home/test/vfox",
+    sdkInfo = { python = { path = "/home/test/vfox/python-3.12.16", version = "3.12.16" } },
+})
+assert(#commands == 0, "no alias commands outside Windows: " .. tostring(commands[1]))
+fixShebangLines = realFixShebangLines
+OS_TYPE = "windows"
 
 os.execute, io.open = realExecute, realOpen
 print("PASS: Windows uv-build installs create python3 and versioned aliases")
