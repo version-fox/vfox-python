@@ -306,7 +306,101 @@ assert(package.note == "uv-build", tostring(package.note))
 assert(string.find(package.url, "-armv7-unknown-linux-gnueabihf-", 1, true), package.url)
 assert(package.sha256 == string.rep("8", 64), tostring(package.sha256))
 
+-- A 32-bit userland on a 64-bit ARM kernel (for example Raspberry Pi OS on a
+-- BCM2711) reports aarch64 from uname -m, while getconf LONG_BIT says 32.
+io.popen = function(command)
+    if command == "uname -m 2>/dev/null" then
+        return {
+            read = function()
+                return "aarch64\n"
+            end,
+            close = function()
+                return 0
+            end,
+        }
+    elseif command == "getconf LONG_BIT 2>/dev/null" then
+        return {
+            read = function()
+                return "32\n"
+            end,
+            close = function()
+                return 0
+            end,
+        }
+    end
+    return nil
+end
+env = { VFOX_PYTHON_USE_UV_BUILD = "1", VFOX_PYTHON_UV_LIBC = "gnu" }
+reset()
+package = plugin:PreInstall({ version = "3.12.16" })
+assert(package.note == "uv-build", tostring(package.note))
+assert(string.find(package.url, "-armv7-unknown-linux-gnueabihf-", 1, true), package.url)
+assert(package.sha256 == string.rep("8", 64), tostring(package.sha256))
+
+-- On a 64-bit userland LONG_BIT is 64, so aarch64 is not treated as armv7.
+io.popen = function(command)
+    if command == "uname -m 2>/dev/null" then
+        return {
+            read = function()
+                return "aarch64\n"
+            end,
+            close = function()
+                return 0
+            end,
+        }
+    elseif command == "getconf LONG_BIT 2>/dev/null" then
+        return {
+            read = function()
+                return "64\n"
+            end,
+            close = function()
+                return 0
+            end,
+        }
+    end
+    return nil
+end
+ok, err = pcall(function()
+    plugin:PreInstall({ version = "3.12.16" })
+end)
+assert(not ok and tostring(err):find("/arm/gnu", 1, true), tostring(err))
+
+-- Without an answer from getconf, or when it cannot be run, the host stays unknown.
+for _, longBit in ipairs({ "", false }) do
+    io.popen = function(command)
+        local output = command == "uname -m 2>/dev/null" and "aarch64\n" or longBit
+        if not output then
+            return nil
+        end
+        return {
+            read = function()
+                return output
+            end,
+            close = function()
+                return 0
+            end,
+        }
+    end
+    ok, err = pcall(function()
+        plugin:PreInstall({ version = "3.12.16" })
+    end)
+    assert(not ok and tostring(err):find("/arm/gnu", 1, true), tostring(err))
+end
+
 -- An explicit gnueabi override selects the soft-float build instead.
+io.popen = function(command)
+    if command == "uname -m 2>/dev/null" then
+        return {
+            read = function()
+                return "armv7l"
+            end,
+            close = function()
+                return 0
+            end,
+        }
+    end
+    return nil
+end
 env = { VFOX_PYTHON_USE_UV_BUILD = "1", VFOX_PYTHON_UV_LIBC = "gnueabi" }
 reset()
 package = plugin:PreInstall({ version = "3.12.16" })

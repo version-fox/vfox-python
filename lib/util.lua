@@ -644,6 +644,16 @@ local function normalizeArmArchType()
             return "armv5"
         elseif string.find(machine, "armv8l", 1, true) or string.find(machine, "armv8", 1, true) then
             return "armv7"
+        elseif string.find(machine, "aarch64", 1, true) then
+            -- A 32-bit userland on a 64-bit ARM kernel reports aarch64 from uname -m.
+            local longBitHandle = io.popen("getconf LONG_BIT 2>/dev/null")
+            if longBitHandle then
+                local longBit = (longBitHandle:read("*a") or ""):match("^%s*(.-)%s*$")
+                longBitHandle:close()
+                if longBit == "32" then
+                    return "armv7"
+                end
+            end
         end
     end
     -- Do not guess that an unknown 32-bit ARM host is armv7-compatible.
