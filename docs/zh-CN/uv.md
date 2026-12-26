@@ -51,6 +51,9 @@ vfox install python@3.12
 - Unix 上，如果 `bin` 里脚本的 shebang 指向临时构建目录，会被修正。
 - Windows 上，如果包里带了 `ensurepip` 却没有 pip 命令，会安装 pip，并生成
   `pip.cmd`、`pip3.cmd` 两个 shim。
+- Windows 上，`python.exe` 会复制为 `python3.exe`、`python312.exe` 和
+  `python3.12.exe`（以 3.12 为例），`pythonw.exe` 会复制为对应的 `pythonw` 名称，
+  这样 `python3` 运行的就是这个版本。
 
 归档由 vfox 下载，不由插件下载。vfox 1.1.0 没有下载重试的设置，插件也无法重试下载，所以下载失败时请重新运行安装。上面描述的重试只作用于索引请求。
 

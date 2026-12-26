@@ -93,7 +93,7 @@ vfox 加载 `metadata.lua`，命令需要时调用相应的钩子，并向钩子
   PostInstall 在 PreInstall 设置的 `note` 为 `uv-build` 时走归档路径；vfox 会把 `note` 放进
   `sdkInfo` 传给 PostInstall，所以 PostInstall 不会再问一次索引。如果安装目录里已经有 Python，
   源码构建会停止：vfox 会清理失败或中断的安装目录，因此那个 Python 来自归档，直接覆盖会悄悄替换掉它。
-  钩子负责在 Unix 上修 shebang，在 Windows 上确保 pip 可用。
+  钩子负责在 Unix 上修 shebang，在 Windows 上确保 pip 可用并创建 `python3` 别名。
   `resolvePythonInstallPath` 处理 MSI、uv-build 和 GraalPy 三种布局。
 - uv-build 会拒绝 `ctx.rootPath` 之外的路径，避免错误的索引让钩子写到别处。
 - 除非 `VFOX_PYTHON_REGISTER_PY_LAUNCHER` 设为 `0`、`false`、`no` 或 `off`，钩子都会按

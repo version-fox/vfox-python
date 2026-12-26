@@ -42,7 +42,7 @@ Windows, on the runner:
 
 - `installer`: CPython 3.12.2, and the download URL is the EXE, `python-3.12.2-amd64.exe`.
 - `MSI installer`: CPython 3.4.4, which python.org publishes only as an MSI. The download URL is `python-3.4.4.amd64.msi`, and `python3` resolves to the alias the plugin creates. The subtest needs `msvcr100.dll` in `System32`: when `CI=true` (set by GitHub Actions) and the DLL is missing, it installs the Visual C++ 2010 x64 redistributable; anywhere else it skips with that reason.
-- `mirror`, `uv-build`, `graalpy`, `python-version`: as on Linux. The GraalPy subtest finds its entry in `py -0p`, because launcher registration is on by default.
+- `mirror`, `uv-build`, `graalpy`, `python-version`: as on Linux. The `uv-build` subtest also checks that `python3` resolves to the same directory as `python`. The GraalPy subtest finds its entry in `py -0p`, because launcher registration is on by default.
 
 Windows, in a container: GraalPy 25.5.5 (Community, Python 3.13).
 
