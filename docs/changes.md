@@ -2,12 +2,15 @@
 
 [中文](zh-CN/changes.md) | [English](changes.md)
 
-## 0.6.5
+## Unreleased
 
 - The version list now places a pre-release or free-threaded build whose final
   release is not listed after every final release. vfox resolves `@latest` from the
   first entry before PreInstall runs, so `vfox install python@latest` now installs
   the newest standard release instead of a newer pre-release such as `3.16.0a3`.
+
+## 0.6.5
+
 - Hardened version and installation edge cases: `latest` now ignores pre-releases and
   named implementations, GraalPy and linked-install lists sort by the real release,
   uv/asdf platform suffixes do not leak into `.python-version` requests, and exact

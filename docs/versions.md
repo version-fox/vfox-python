@@ -35,18 +35,19 @@ name that matches, and a bare name beats the same release with a source suffix
 such as `-system`. A plain request never picks a free-threaded (`t`) or
 pre-release name, so `python@3.13` is not `python@3.13t`.
 
-`latest` is resolved by `PreInstall` to the first standard CPython release
-`Available` returns. The list is newest first, with a final release before its
-pre-release and before its free-threaded build, and a pre-release or free-threaded
-build whose final release is not listed yet comes after every final release. So
-`latest` is the newest standard CPython release the platform lists, never a
-pre-release or free-threaded build. If no standard release is listed, `latest`
-stops and asks for a version. A free-threaded build such as `3.13.18t` is installed
-only when its name asks for it, even when it is newer than every standard release.
-GraalPy is selected by its full name. In the default mode on Linux and macOS,
-`latest` is not resolved in the uv-build index, so it stays the newest release in
-the list: it installs from its archive when the index lists that release, and is
-built from source, with a line saying so, when pyenv lists a newer one.
+For `latest`, vfox takes the first entry of the list `Available` returns and passes
+that name to `PreInstall`. The list puts final releases first, newest first: a final
+release comes before its pre-release and its free-threaded build, and a pre-release
+or free-threaded build whose final release is not listed yet comes after every final
+release. So `latest` is the newest standard CPython release the platform lists
+whenever the list has one. When `PreInstall` itself receives `latest`, it picks the
+first standard CPython release in the list, and stops and asks for a version if there
+is none. A free-threaded build such as `3.13.18t` is meant to be installed by its full
+name, even when it is newer than every standard release. GraalPy is selected by its
+full name. In the default mode on Linux and macOS, `latest` is not resolved in the
+uv-build index, so it stays the newest release in the list: it installs from its
+archive when the index lists that release, and is built from source, with a line
+saying so, when pyenv lists a newer one.
 
 ## Where the list comes from
 
