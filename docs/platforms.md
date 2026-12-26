@@ -179,6 +179,19 @@ the installers of 2.5, 2.5.1 and 2.5.2; the plugin compares their SHA-256 with a
 pinned value instead. A file that fails is deleted, and the install stops with
 `Installer rejected`.
 
+Windows must also trust the root certificate the signature leads to. For 3.12.10 that is
+`Microsoft Identity Verification Root Certificate Authority 2020`, which Windows gets
+through its automatic root update. On a machine that cannot reach Windows Update, or
+where a policy turns root updates off, a genuine installer can be rejected with
+`signature status UnknownError` and a message about a root certificate that is not
+trusted. To fix it, do one of these and install again:
+
+- Allow the automatic root update.
+- Have an administrator add the root certificate from
+  [Microsoft's PKI repository](https://www.microsoft.com/pkiops/docs/repository.htm) to
+  the machine's trusted roots.
+- Set `VFOX_PYTHON_USE_UV_BUILD=1`, which does not use the python.org installer.
+
 - **EXE:** the file is a bundle. The plugin unpacks its MSIs from the cabinet inside
   the bundle with `expand.exe`, deletes `launcher.msi`, `path.msi`, `appendpath.msi`
   and `pip.msi`, and installs the remaining MSIs into the `python-<version>` directory

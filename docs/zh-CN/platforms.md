@@ -154,6 +154,16 @@ Foundation 的有效 Authenticode 签名，并且其中记录的版本和架构�
 安装包也会被拒绝。python.org 从未给 2.5、2.5.1 和 2.5.2 的安装包签名，插件改为把它们的 SHA-256
 与固定的值比较。没有通过检查的文件会被删除，安装以 `Installer rejected` 停止。
 
+Windows 还必须信任签名所指向的根证书。3.12.10 使用的是
+`Microsoft Identity Verification Root Certificate Authority 2020`，Windows 通过自动根证书更新获得它。
+如果机器无法访问 Windows Update，或者策略关闭了根证书更新，真正的安装包也可能被拒绝，并显示
+`signature status UnknownError` 和根证书不受信任的消息。解决方法是采用下面任意一种，然后重新安装：
+
+- 允许自动根证书更新。
+- 让管理员把 [Microsoft PKI 仓库](https://www.microsoft.com/pkiops/docs/repository.htm)中的这个根证书添加到
+  机器的受信任根证书中。
+- 设置 `VFOX_PYTHON_USE_UV_BUILD=1`，这样不会使用 python.org 安装包。
+
 - **EXE：** 这个文件是一个捆绑包。插件用 `expand.exe` 从捆绑包里解出其中的 MSI，删除
   `launcher.msi`、`path.msi`、`appendpath.msi` 和 `pip.msi`，再用
   `msiexec /quiet /a <msi> TargetDir=<目录>` 把其余的 MSI 安装进 `python-<版本>` 目录，然后删除临时目录，最后运行

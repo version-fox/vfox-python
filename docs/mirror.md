@@ -34,8 +34,9 @@ verification for the source build on Linux and macOS: python-build still checks
 each source archive against the checksum recorded in pyenv's definition, and a
 mirror that serves different bytes fails the build with a checksum mismatch.
 
-On Windows, the plugin does not verify the installer it downloads before it
-unpacks and runs it. Only use a mirror you trust.
+On Windows, the plugin checks the installer before it unpacks and runs it, as
+described in [Platforms](platforms.md#windows). A mirror that changes the file fails
+the install with `Installer rejected`.
 
 ### What the mirror needs
 

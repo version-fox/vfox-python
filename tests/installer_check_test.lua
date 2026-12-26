@@ -168,6 +168,7 @@ for _, route in ipairs(routes) do
     assert(state.request == route.version .. " " .. route.arch, route.url .. ": " .. state.request)
     if route.pinned then
         assert(#state.sha256 == 64 and not state.sha256:find("[^0-9a-f]"), route.url)
+        assert(state.sha256 == windowsCommand.unsignedInstallers[route.url:match("[^/]+$")], route.url)
         assert(not hashes[state.sha256], "two files share a SHA-256: " .. route.url)
         hashes[state.sha256] = true
     else

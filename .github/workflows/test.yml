@@ -147,7 +147,11 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $env:INSTALLER_DIR = Join-Path $env:RUNNER_TEMP 'installers'
           New-Item -ItemType Directory -Path $env:INSTALLER_DIR | Out-Null
-          foreach ($file in @('3.14.5/python-3.14.5-amd64.exe', '3.4.4/python-3.4.4.amd64.msi', '2.5.2/python-2.5.2.msi')) {
+          $files = @('3.14.5/python-3.14.5-amd64.exe', '3.4.4/python-3.4.4.amd64.msi')
+          foreach ($version in @('2.5', '2.5.1', '2.5.2')) {
+            $files += "$version/python-$version.msi", "$version/python-$version.amd64.msi"
+          }
+          foreach ($file in $files) {
             Invoke-WebRequest -Uri "https://www.python.org/ftp/python/$file" -OutFile (Join-Path $env:INSTALLER_DIR (Split-Path -Leaf $file))
           }
           Copy-Item -LiteralPath (Get-Process -Id $PID).Path -Destination (Join-Path $env:INSTALLER_DIR 'microsoft.exe')

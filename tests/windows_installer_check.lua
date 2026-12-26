@@ -13,14 +13,15 @@
 -- limitations under the License.
 
 -- Runs the installer check on real files, so it needs Windows. INSTALLER_DIR holds
--- python-3.14.5-amd64.exe, python-3.4.4.amd64.msi and python-2.5.2.msi from python.org, and
--- microsoft.exe, a program with an embedded Microsoft signature.
+-- python-3.14.5-amd64.exe, python-3.4.4.amd64.msi and the unsigned installers of 2.5, 2.5.1 and
+-- 2.5.2 from python.org, and microsoft.exe, a program with an embedded Microsoft signature.
 package.path = "./lib/?.lua;" .. package.path
 local windowsCommand = require("windows_command")
 local directory = assert(os.getenv("INSTALLER_DIR"), "INSTALLER_DIR is not set")
 
 local EXE, MSI = "python-3.14.5-amd64.exe", "python-3.4.4.amd64.msi"
-local UNSIGNED, UNSIGNED_SHA256 = "python-2.5.2.msi", "ce1ce6ff8d382497dc32cc47fe109c37844fe7c1c2a3d55f140d84a308c34cc1"
+local UNSIGNED = "python-2.5.2.msi"
+local UNSIGNED_SHA256 = assert(windowsCommand.unsignedInstallers[UNSIGNED])
 
 local function read(name)
     local file = assert(io.open(directory .. "\\" .. name, "rb"))
@@ -67,7 +68,16 @@ end
 check("accepted", EXE, "3.14.5", "amd64")
 check("accepted", write("O'Brien [x] & co.exe", read(EXE)), "3.14.5", "amd64")
 check("accepted", MSI, "3.4.4", "amd64")
-check("accepted", UNSIGNED, "2.5.2", "386", UNSIGNED_SHA256)
+
+-- The values the plugin pins must be the ones of the published files.
+local pinned = 0
+for name, sha256 in pairs(windowsCommand.unsignedInstallers) do
+    local version = name:match("^python%-([%d.]*%d)%.")
+    check("accepted", name, version, name:find(".amd64.", 1, true) and "amd64" or "386", sha256)
+    pinned = pinned + 1
+end
+assert(pinned == 6, "expected 6 unsigned installers, found " .. pinned)
+check("accepted", write("O'Brien [a-b] & co.msi", read(UNSIGNED)), "2.5.2", "386", UNSIGNED_SHA256)
 
 -- A genuine, signed installer of another release or architecture.
 check("the file is Python 3.14.5 (64-bit)", EXE, "3.14.4", "amd64")
