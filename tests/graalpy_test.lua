@@ -127,9 +127,10 @@ end
 
 assert(resolvePythonInstallPath(root, "graalpy-community-24.2.0") == prefix)
 local env = plugin:EnvKeys({ path = root, main = { version = "graalpy-community-24.2.0" } })
-assert(#env == 2, #env)
-assert(env[1].key == "PATH" and env[1].value == prefix .. "\\bin", env[1].value)
-assert(env[2].key == "PATH" and env[2].value == prefix .. "\\Scripts", env[2].value)
+assert(#env == 3, tostring(#env))
+assert(env[1].key == "PATH" and env[1].value == prefix, env[1].value)
+assert(env[2].key == "PATH" and env[2].value == prefix .. "\\bin", env[2].value)
+assert(env[3].key == "PATH" and env[3].value == prefix .. "\\Scripts", env[3].value)
 
 io.open = oldOpen
 

@@ -2,6 +2,12 @@
 
 [中文](changes.md) | [English](../changes.md)
 
+## 未发布
+
+- `vfox install --as <名字>` 现在也支持源码构建、GraalPy 和 python.org 安装包，不再只支持 uv-build
+  归档。副本的注册表条目以副本的名字登记，内容描述实际安装的 Python。Windows 上，`PATH` 现在总是
+  同时加入安装目录和其中的 `bin`，所以 GraalPy 副本叫什么名字都能找到。
+
 ## 0.6.5
 
 - 加固版本与安装边界：`latest` 不再选中预发布版或命名实现；GraalPy 与链接安装按真实发布版本排序；uv/asdf 平台后缀不会泄漏进 `.python-version` 请求；精确源码安装会读取最新 pyenv tag。uv-build 的嵌套安装目录现在会正确加入 `PATH`，`PreUse` 会拒绝缺少 `bin/python` 的损坏安装，Unix 构建和诊断命令会引用含空格或 shell 字符的路径。

@@ -2,6 +2,13 @@
 
 [中文](zh-CN/changes.md) | [English](changes.md)
 
+## Unreleased
+
+- `vfox install --as <name>` now works for source builds, GraalPy and the python.org
+  installer, not only for uv-build archives. The registry entry of a copy describes
+  the installed Python under the name of the copy. On Windows, `PATH` now always gets
+  both the install directory and its `bin`, so a GraalPy copy is found by any name.
+
 ## 0.6.5
 
 - Hardened version and installation edge cases: `latest` now ignores pre-releases and

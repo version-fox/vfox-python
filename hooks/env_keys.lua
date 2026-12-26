@@ -21,26 +21,18 @@ function PLUGIN:EnvKeys(ctx)
 
     if RUNTIME.osType == "windows" then
         local prefix = resolvePythonInstallPath(mainPath, version)
-        -- GraalPy keeps python.exe under bin, like a Unix prefix. A copy made with
-        -- `vfox install --as` can have any name, so the layout decides.
-        local graalPyExe = io.open(prefix .. "\\bin\\python.exe", "r")
-        if graalPyExe then
-            graalPyExe:close()
-            return {
-                {
-                    key = "PATH",
-                    value = prefix .. "\\bin",
-                },
-                {
-                    key = "PATH",
-                    value = prefix .. "\\Scripts",
-                },
-            }
-        end
+        -- CPython keeps python.exe in the prefix, GraalPy keeps it under bin. A copy made
+        -- with `vfox install --as` can have any name, and for `vfox use -g` the path is a
+        -- link that vfox creates only after this hook, so neither the name nor the files
+        -- tell which one this is. Both directories are returned.
         return {
             {
                 key = "PATH",
                 value = prefix,
+            },
+            {
+                key = "PATH",
+                value = prefix .. "\\bin",
             },
             {
                 key = "PATH",

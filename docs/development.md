@@ -178,10 +178,10 @@ run again, instead of printing "Now using" for a broken install.
 
 - Unix: `PATH = ctx.path .. "/bin"`; for GraalPy, `<prefix>/bin` with the
   prefix resolved from the extracted archive.
-- Windows CPython: `PATH = ctx.path` and `PATH = ctx.path .. "\\Scripts"`.
-- Windows GraalPy: `PATH = <prefix>\\bin` and `PATH = <prefix>\\Scripts`, where
-  `<prefix>` is resolved from the extracted archive. The layout is chosen by
-  `<prefix>\\bin\\python.exe`, since a copy can have any name.
+- Windows: `PATH = <prefix>`, `PATH = <prefix>\\bin` and `PATH = <prefix>\\Scripts`,
+  with the prefix resolved as above. CPython has `python.exe` in the first directory
+  and GraalPy in the second. Both are always returned: a copy can have any name, and
+  for `vfox use -g` vfox calls the hook before it creates the link in `ctx.path`.
 
 A linked system Python at `/usr` therefore puts `/usr/bin` on `PATH`, where the
 command is `python3`, not `python`. The plugin does not create aliases in a

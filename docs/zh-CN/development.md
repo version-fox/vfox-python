@@ -131,10 +131,9 @@ Windows 上钩子直接返回，上面的检查都不运行。Unix 上，安装�
 
 - Unix：`PATH = ctx.path .. "/bin"`；GraalPy 用 `<prefix>/bin`，prefix 从
   解压目录里解析。
-- Windows CPython：`PATH = ctx.path` 和 `PATH = ctx.path .. "\\Scripts"`。
-- Windows GraalPy：`PATH = <prefix>\\bin` 和 `PATH = <prefix>\\Scripts`，
-  其中 `<prefix>` 是从解压目录里解析出来的。副本可以叫任何名字，所以按
-  `<prefix>\\bin\\python.exe` 是否存在来判断布局。
+- Windows：`PATH = <prefix>`、`PATH = <prefix>\\bin` 和 `PATH = <prefix>\\Scripts`，prefix 的
+  解析方式同上。CPython 的 `python.exe` 在第一个目录，GraalPy 的在第二个。两个目录总是都返回：
+  副本可以叫任何名字，而 `vfox use -g` 时 vfox 会先调用这个钩子，再创建 `ctx.path` 处的链接。
 
 所以链接到 `/usr` 的系统 Python 会把 `/usr/bin` 放进 `PATH`，那里的命令是
 `python3`，不是 `python`。插件不会往链接进来的安装里创建别名。

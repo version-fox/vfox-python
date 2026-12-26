@@ -48,6 +48,7 @@ local bodies = {
     [GRAALPY .. "-windows-amd64.zip.sha256"] = string.rep("c", 64),
 }
 
+local releasesReachable = true
 local plugin = test.load({
     os = "linux",
     arch = "amd64",
@@ -56,6 +57,9 @@ local plugin = test.load({
         -- python.org publishes the source tarball and the installer of any version here.
         if request.method == "HEAD" then
             return { status_code = 200 }
+        end
+        if not releasesReachable and request.url:find("https://api.github.com/", 1, true) == 1 then
+            return { status_code = 403 }
         end
         return { status_code = 200, body = assert(bodies[request.url], request.url) }
     end,
@@ -118,6 +122,11 @@ end
 env = { VFOX_PYTHON_USE_UV_BUILD = "0" }
 equal(installAs("3.11.8", "3.11-db", "/copy"), "source 3.11.8")
 equal(note, "python-build: 3.11.8")
+-- Without the release list, which is not cached yet, the package is built from the version.
+releasesReachable = false
+equal(installAs("graalpy-community-24.2.0", "graal-ci", "/copy"), "graalpy graalpy-community-24.2.0")
+equal(note, "GraalPy Community: graalpy-community-24.2.0")
+releasesReachable = true
 equal(installAs("graalpy-community-24.2.0", "graal-ci", "/copy"), "graalpy graalpy-community-24.2.0")
 -- A copy can also have a name that looks like another implementation.
 equal(installAs("3.11.8", "graalpy-app", "/copy"), "source 3.11.8")
@@ -161,13 +170,20 @@ equal(registered.SysVersion, "3.11")
 equal(registered.ExecutablePath, "C:\\copy\\bin\\python.exe")
 equal(registered.WindowedExecutablePath, nil)
 
-local keys = plugin:EnvKeys({ path = "C:\\copy", main = { version = "graal-ci" } })
-equal(keys[1].value, "C:\\copy\\bin")
-equal(keys[2].value, "C:\\copy\\Scripts")
-
--- A CPython copy keeps python.exe in its root, whatever its name.
-present = { ["C:\\copy\\python.exe"] = true }
-keys = plugin:EnvKeys({ path = "C:\\copy", main = { version = "graalpy-app" } })
-equal(keys[1].value, "C:\\copy")
+-- For `vfox use -g` vfox calls EnvKeys before it creates the link, so the path has no
+-- files yet. The result must not depend on them, nor on the name of the copy.
+local link = "C:\\vfox\\sdks\\python"
+for _, name in ipairs({ "graal-ci", "graalpy-24.2.0", "graalpy-app", "web", "3.12.10" }) do
+    for _, executable in ipairs({ "none", link .. "\\python.exe", link .. "\\bin\\python.exe" }) do
+        present = { [executable] = true }
+        local keys = plugin:EnvKeys({ path = link, main = { version = name } })
+        local values = {}
+        for _, item in ipairs(keys) do
+            equal(item.key, "PATH")
+            values[#values + 1] = item.value
+        end
+        equal(table.concat(values, ";"), link .. ";" .. link .. "\\bin;" .. link .. "\\Scripts")
+    end
+end
 
 print("PASS: vfox install --as installs, registers and exposes the resolved version")
