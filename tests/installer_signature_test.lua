@@ -37,6 +37,53 @@ require("util")
 local http = require("http")
 local windowsCommand = require("windows_command")
 
+-- The script itself, decoded from -EncodedCommand (UTF-16LE in base64). PowerShell does not run
+-- here, so every condition that rejects a file is pinned as text.
+local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local function decodeBase64(value)
+    local result, accumulator, bits = {}, 0, 0
+    for char in value:gmatch("[^=]") do
+        accumulator = accumulator * 64 + assert(alphabet:find(char, 1, true), "invalid base64") - 1
+        bits = bits + 6
+        if bits >= 8 then
+            bits = bits - 8
+            local scale = 2 ^ bits
+            result[#result + 1] = string.char(math.floor(accumulator / scale))
+            accumulator = accumulator % scale
+        end
+    end
+    return table.concat(result)
+end
+local checkedPath = "C:\\Users\\O'Brien [x]\\python.exe"
+local encoded = windowsCommand.verifySignature(checkedPath):match("%-EncodedCommand ([A-Za-z0-9+/=]+)$")
+local script = decodeBase64(encoded):gsub("%z", "")
+local position = 1
+for _, part in ipairs({
+    "$ErrorActionPreference = 'Stop'; ",
+    "try {",
+    -- Only the modules of the running PowerShell, before the cmdlet loads one.
+    "$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules');",
+    -- A literal path: -FilePath would read [x] as a wildcard.
+    "$signature = Microsoft.PowerShell.Security\\Get-AuthenticodeSignature -LiteralPath ",
+    "$status = [string]$signature.Status;",
+    "$subject = [string]$signature.SignerCertificate.Subject;",
+    "if ($status -cne 'Valid') {",
+    "throw ",
+    "if ($subject -cnotmatch '^CN=Python Software Foundation, (OU=[^\",=+]+, )?O=Python Software Foundation, ') {",
+    "throw ",
+    "} catch {",
+    "exit 1;",
+    "}; exit 0",
+}) do
+    local first, last = script:find(part, position, true)
+    assert(first, "missing or out of order: " .. part .. "\n" .. script)
+    position = last + 1
+end
+assert(position == #script + 1, "nothing may follow the final exit: " .. script:sub(position))
+local _, exits = script:gsub("exit %d", "")
+assert(exits == 2, "one exit for a rejected and one for an accepted file, got " .. exits)
+assert(decodeBase64(script:match("FromBase64String%('([A-Za-z0-9+/=]*)'%)")) == checkedPath, script)
+
 -- Each step only records its name, so the order of the steps is visible. The table is changed in
 -- place: GopherLua can detach a reassigned upvalue when an error unwinds.
 local installPath = "C:\\Users\\O'Brien [x] 用户\\python"
