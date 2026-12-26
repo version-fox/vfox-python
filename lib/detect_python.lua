@@ -372,6 +372,7 @@ end
 --- tool that keeps its Pythons somewhere custom.
 local function source_for(prefix, hint)
     local value = normalize(prefix)
+    local lower = value:lower()
     if value:find("/uv/python", 1, true) then
         return "uv"
     elseif value:find("/.pyenv/versions/", 1, true) then
@@ -396,9 +397,15 @@ local function source_for(prefix, hint)
         or value:find("/opt/homebrew/", 1, true) == 1
         or value == "/home/linuxbrew/.linuxbrew"
         or value:find("/linuxbrew/", 1, true)
+        -- Homebrew on an Intel Mac. On Linux these are ordinary /usr/local paths.
+        or (
+            is_darwin()
+            and (lower:find("/usr/local/cellar/", 1, true) == 1 or lower:find("/usr/local/opt/python", 1, true) == 1)
+        )
     then
         return "brew"
-    elseif value:find("/library/frameworks/python.framework/", 1, true) then
+    elseif lower:find("/library/frameworks/python.framework/", 1, true) == 1 then
+        -- MacPorts has the same directories under /opt/local, so only the root counts.
         return "pythonorg"
     elseif value:find("/windowsapps/pythonsoftwarefoundation", 1, true) then
         return "store"
