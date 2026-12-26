@@ -63,10 +63,13 @@ the index has one; otherwise, and in every other mode, it resolves to the newest
 stable release that `Available({})` names for this mode. An exact version is not
 looked up.
 
-- `version = "latest"` is resolved to the first entry of `Available({})` that is
-  not a free-threaded build. The list is newest CPython first, so this can be a
-  pre-release; a free-threaded build is installed only when its name asks for it,
-  and GraalPy is selected by its full name.
+- `version = "latest"` is resolved to the first standard CPython release in
+  `Available({})`. Final releases are listed newest first: a final release comes
+  before its pre-release and free-threaded build, and a pre-release or free-threaded
+  build whose final release is not listed yet comes after every final release. vfox
+  takes the first entry as `latest`, so this is a standard release whenever the list
+  has one. A free-threaded build is installed only when its name asks for it, and
+  GraalPy is selected by its full name.
 - On Windows, `Available` lists only the exact installer names on the download
   page. PreInstall still sends a HEAD request for the EXE and then for the MSI,
   and stops before any download when neither answers 200, with `Python <version>
