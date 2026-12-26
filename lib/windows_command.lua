@@ -155,6 +155,32 @@ try {
     )
 end
 
+-- Exits with 0 only when the file has a valid Authenticode signature by the Python Software
+-- Foundation. Anything else, including a check that cannot run, prints the reason and exits
+-- with 1.
+function command.verifySignature(path)
+    -- vfox started from PowerShell 7 passes on a PSModulePath whose Security module Windows
+    -- PowerShell 5.1 cannot load, so only the modules of the running PowerShell are used.
+    -- The subject is matched from its start: CN, at most one plain OU, then O. .NET quotes
+    -- values that contain separators, so no other field can imitate this prefix.
+    return powershell([[
+try {
+    $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules');
+    $signature = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath ]] .. literal(path) .. [[;
+    $status = [string]$signature.Status;
+    $subject = [string]$signature.SignerCertificate.Subject;
+    if ($status -cne 'Valid') {
+        throw ('signature status ' + $status + ': ' + $signature.StatusMessage);
+    }
+    if ($subject -cnotmatch '^CN=Python Software Foundation, (OU=[^",=+]+, )?O=Python Software Foundation, ') {
+        throw ('unexpected signer: ' + $subject);
+    }
+} catch {
+    Write-Output ('Signature check failed: ' + $_.Exception.Message);
+    exit 1;
+}; exit 0]])
+end
+
 function command.files(path)
     return powershell(
         "Get-ChildItem -LiteralPath " .. literal(path) .. " -Filter '*.msi' -File | ForEach-Object { $_.Name }"

@@ -191,7 +191,7 @@ local function literalArguments(command)
     end
     return values
 end
-local extractArguments = literalArguments(state.commands[1])
+local extractArguments = literalArguments(state.commands[2])
 local scratchDir = stubbedScratch
 assert(
     scratchDir:find("C:\\Users\\Runner\\AppData\\Local\\Temp\\vfox-python-", 1, true) == 1
@@ -308,10 +308,10 @@ assert(
 )
 reset()
 windowsInstallMsi(path, "https://example.invalid/python.msi", "3.4.4", "python.msi")
--- The MSI, ensurepip, six python aliases and six venv launcher aliases.
-assert(#state.commands == 14, "MSI, pip and every alias must run: " .. #state.commands)
+-- The signature check, the MSI, ensurepip, six python aliases and six venv launcher aliases.
+assert(#state.commands == 15, "MSI, pip and every alias must run: " .. #state.commands)
 -- pip runs through the logging wrapper, with the interpreter and its arguments intact.
-local pip = decodeCommand(state.commands[2])
+local pip = decodeCommand(state.commands[3])
 local pipValues = {}
 for encoded in pip:gmatch("FromBase64String%('([A-Za-z0-9+/=]*)'%)") do
     pipValues[#pipValues + 1] = decodeBase64(encoded)
@@ -334,13 +334,14 @@ for _, name in ipairs({
     assert(contains(msiTargets, path .. "\\" .. name), "MSI install must create " .. name)
 end
 reset()
-state.failOn = 3
+state.failOn = 4
 local msiOk, msiErr = pcall(windowsInstallMsi, path, "https://example.invalid/python.msi", "3.4.4", "python.msi")
 assert(not msiOk and tostring(msiErr):find("Failed to create Python executable alias", 1, true), tostring(msiErr))
 for _, failure in ipairs({
-    { 1, "Extracting installer packages failed" },
-    { 3, "Install msi failed" },
-    { 7, "executable alias" },
+    { 1, "Installer rejected" },
+    { 2, "Extracting installer packages failed" },
+    { 4, "Install msi failed" },
+    { 8, "executable alias" },
 }) do
     reset()
     state.failOn = failure[1]
@@ -368,7 +369,7 @@ for _, failure in ipairs({
     local ok, err = pcall(windowsInstallExe, path, "https://example.invalid/python.exe", "3.14.5", "python.exe")
     assert(not ok and tostring(err):find(failure.message, 1, true), failure.name .. ": " .. tostring(err))
     assert(state.closeCount == 1, failure.name .. ": listing handle must be closed")
-    assert(#state.commands == 2, failure.name .. ": no MSI or pip may run before enumeration succeeds")
+    assert(#state.commands == 3, failure.name .. ": no MSI or pip may run before enumeration succeeds")
 end
 -- Installer selection: python.org's EXE wins when it publishes one for the
 -- architecture, the MSI is the fallback, and a release with neither fails.
@@ -424,7 +425,7 @@ assert(missing == nil and tostring(missingErr):find("No available installer foun
 reset()
 setHeads({ base .. "3.4.4/python-3.4.4.amd64.msi" })
 windowsInstall({ sdkInfo = { python = { path = path, version = "3.4.4" } } })
-assert(#state.commands == 14, "the MSI route must run the MSI, pip and every alias: " .. #state.commands)
+assert(#state.commands == 15, "the MSI route must run the MSI, pip and every alias: " .. #state.commands)
 setHeads({})
 
 local windows = require("windows_command")
