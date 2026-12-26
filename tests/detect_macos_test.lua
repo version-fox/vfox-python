@@ -149,4 +149,31 @@ for prefix, version in pairs({
     assert(found[1].version == version, prefix .. ": " .. found[1].version)
 end
 
+-- MacPorts installs its Python as a framework too, but under /opt/local. It is -opt,
+-- and stays listed next to a python.org install of the same version.
+reset()
+local macports = "/opt/local/Library/Frameworks/Python.framework/Versions/3.13"
+install("/usr/local/bin/python3", "3.13.1", macports)
+install(framework .. "/bin/python3", "3.13.1", framework)
+listings["/Library/Frameworks/Python.framework/Versions"] = { "3.13" }
+found = detect.find_all()
+assert(#found == 2, tostring(#found))
+local paths = {}
+for _, item in ipairs(found) do
+    paths[item.version] = item.path
+end
+assert(paths["3.13.1-pythonorg"] == framework, tostring(paths["3.13.1-pythonorg"]))
+assert(paths["3.13.1-opt"] == macports, tostring(paths["3.13.1-opt"]))
+
+-- On Linux the Intel Homebrew directories are ordinary /usr/local paths.
+RUNTIME.osType, OS_TYPE = "linux", "linux"
+for _, prefix in ipairs({ "/usr/local/opt/python3.12", "/usr/local/Cellar/python3.12/3.12.4" }) do
+    reset()
+    install("/usr/local/bin/python3", "3.12.4", prefix)
+    found = detect.find_all()
+    assert(#found == 1, prefix .. ": " .. tostring(#found))
+    assert(found[1].version == "3.12.4-local", prefix .. ": " .. found[1].version)
+    assert(found[1].note == "installed under /usr/local", found[1].note)
+end
+
 print("PASS: macOS Detect dedupes the python.org framework and names Intel Homebrew as brew")

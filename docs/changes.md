@@ -2,6 +2,12 @@
 
 [中文](zh-CN/changes.md) | [English](changes.md)
 
+## Unreleased
+
+- On macOS, `vfox link --detect python` now lists a python.org Python once, as
+  `-pythonorg`, instead of also as `-local` or `-system`. A Homebrew Python on an
+  Intel Mac is now `-brew` instead of `-local`.
+
 ## 0.6.5
 
 - Hardened version and installation edge cases: `latest` now ignores pre-releases and
