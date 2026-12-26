@@ -1806,7 +1806,7 @@ local function installableNames(names)
                     available = false
                 end
             end
-            if available == false or available[name] then
+            if not available or available[name] then
                 table.insert(result, name)
             end
         end
