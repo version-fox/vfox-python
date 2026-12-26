@@ -47,6 +47,8 @@ local oldGetenv = os.getenv
 os.getenv = function(name)
     if name == "TEMP" then
         return "C:\\Users\\Runner\\AppData\\Local\\Temp"
+    elseif name == "SystemRoot" then
+        return "C:\\Windows"
     end
     return oldGetenv(name)
 end
@@ -199,8 +201,8 @@ assert(
     "the packages must be extracted under TEMP, where the installer path has no percent signs"
 )
 assert(
-    extractArguments[1] == "expand.exe" and extractArguments[2] == "-F:*",
-    "expand.exe must unpack the installer's cabinets, with its wildcard passed as a value"
+    extractArguments[1] == "C:\\Windows\\System32\\expand.exe" and extractArguments[2] == "-F:*",
+    "expand.exe must be the System32 binary and unpack the installer's cabinets, with its wildcard passed as a value"
 )
 local scratchRemoved = false
 for _, command in ipairs(state.commands) do
@@ -296,11 +298,11 @@ assert(
 )
 local expandArguments = literalArguments(windowsCommand.expand("C:\\a\\x.cab", "C:\\a\\out"))
 assert(
-    expandArguments[1] == "expand.exe"
+    expandArguments[1] == "C:\\Windows\\System32\\expand.exe"
         and expandArguments[2] == "-F:*"
         and expandArguments[3] == "C:\\a\\x.cab"
         and expandArguments[4] == "C:\\a\\out",
-    "expand.exe takes -F:*, the cabinet and the folder"
+    "expand.exe takes the full System32 path, -F:*, the cabinet and the folder"
 )
 assert(
     decodeCommand(windowsCommand.makeDirectory("C:\\a")):find("New-Item", 1, true),

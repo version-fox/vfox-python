@@ -8,6 +8,9 @@
   installed on the platform. `graalpy-23.0.0` now installs, and `graalpy-dev` is no
   longer listed. The check reads the GraalPy release list from the GitHub API, one
   more request per listing. See [GraalPy](graalpy.md).
+- On macOS, `vfox link --detect python` now lists a python.org Python once, as
+  `-pythonorg`, instead of also as `-local` or `-system`. A Homebrew Python on an
+  Intel Mac is now `-brew` instead of `-local`.
 
 ## 0.6.5
 
