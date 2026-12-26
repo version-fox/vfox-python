@@ -68,7 +68,7 @@ os.getenv = function(name)
 end
 
 -- The installers are replaced, so only the route and the version they get are checked.
-local installed
+local installed, note
 for name, route in pairs({
     graalPyInstall = "graalpy",
     uvBuildInstall = "uv-build",
@@ -103,6 +103,7 @@ end
 local function installAs(version, name, path)
     installed, registered = nil, nil
     local package = plugin:PreInstall({ version = version })
+    note = package.note
     plugin:PostInstall({
         rootPath = "/home/test/.vfox",
         sdkInfo = { python = { name = "python", path = path, version = name, note = package.note } },
@@ -116,6 +117,7 @@ end
 
 env = { VFOX_PYTHON_USE_UV_BUILD = "0" }
 equal(installAs("3.11.8", "3.11-db", "/copy"), "source 3.11.8")
+equal(note, "python-build: 3.11.8")
 equal(installAs("graalpy-community-24.2.0", "graal-ci", "/copy"), "graalpy graalpy-community-24.2.0")
 -- A copy can also have a name that looks like another implementation.
 equal(installAs("3.11.8", "graalpy-app", "/copy"), "source 3.11.8")
@@ -123,6 +125,7 @@ equal(installAs("3.11.8", "graalpy-app", "/copy"), "source 3.11.8")
 RUNTIME.osType, OS_TYPE = "windows", "windows"
 env = {}
 equal(installAs("3.12.10", "web", "C:\\copy"), "python.org 3.12.10")
+equal(note, "python.org: 3.12.10")
 equal(registered.subkey, "Software\\Python\\VersionFox\\web")
 equal(registered.DisplayName, "Python 3.12.10 (vfox)")
 equal(registered.SysVersion, "3.12")
@@ -131,6 +134,21 @@ equal(registered.ExecutablePath, "C:\\copy\\python.exe")
 env = { VFOX_PYTHON_USE_UV_BUILD = "1" }
 equal(installAs("3.12.16", "web", "C:\\copy"), "uv-build 3.12.16")
 equal(registered.SysVersion, "3.12")
+
+-- A payload directory is named after the copy. PreUninstall removes the entry only when
+-- it computes the same path, and it knows only the name.
+present["C:\\copy\\python-web\\python.exe"] = true
+installAs("3.12.16", "web", "C:\\copy")
+equal(registered.path, "C:\\copy\\python-web")
+local removed
+require("windows_command").registryDeleteIfOwned = function(subkey, path)
+    removed = { subkey = subkey, path = path }
+    return "unregister"
+end
+plugin:PreUninstall({ main = { name = "python", path = "C:\\copy", version = "web" } })
+equal(removed.subkey, registered.subkey)
+equal(removed.path, registered.path)
+present = {}
 
 -- vfox strips the top-level directory of the GraalPy archive.
 env = {}
