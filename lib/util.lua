@@ -327,42 +327,61 @@ function extractBundlePackages(installerPath, scratchPath)
     if file == nil then
         error("cannot read the installer")
     end
-    local ranges = bundle.containers(file)
-    local uxPath = scratchPath .. "\\ux"
-    local packagesPath = scratchPath .. "\\packages"
-    runWindowsCommand(windowsCommand.makeDirectory(uxPath), "create " .. uxPath)
-    runWindowsCommand(windowsCommand.makeDirectory(packagesPath), "create " .. packagesPath)
+    local ok, err = pcall(function()
+        local ranges = bundle.containers(file)
+        local uxPath = scratchPath .. "\\ux"
+        local packagesPath = scratchPath .. "\\packages"
+        runWindowsCommand(windowsCommand.makeDirectory(uxPath), "create " .. uxPath)
+        runWindowsCommand(windowsCommand.makeDirectory(packagesPath), "create " .. packagesPath)
 
-    writeCabinet(file, ranges[0], scratchPath .. "\\ux.cab")
-    runWindowsCommand(windowsCommand.expand(scratchPath .. "\\ux.cab", uxPath), "unpack the UX cabinet")
-    local manifestFile = io.open(uxPath .. "\\0", "rb")
-    if manifestFile == nil then
-        error("the UX cabinet has no bundle manifest")
-    end
-    local manifest = bundle.parseManifest(manifestFile:read("*a"))
-    manifestFile:close()
+        writeCabinet(file, ranges[0], scratchPath .. "\\ux.cab")
+        runWindowsCommand(windowsCommand.expand(scratchPath .. "\\ux.cab", uxPath), "unpack the UX cabinet")
+        local manifestFile = io.open(uxPath .. "\\0", "rb")
+        if manifestFile == nil then
+            error("the UX cabinet has no bundle manifest")
+        end
+        local manifest
+        local manifestOk, manifestErr = pcall(function()
+            manifest = bundle.parseManifest(manifestFile:read("*a"))
+        end)
+        manifestFile:close()
+        if not manifestOk then
+            error(manifestErr, 0)
+        end
 
-    local packageRange = ranges[manifest.attachedIndex]
-    if packageRange == nil then
-        error("the bundle manifest names a container the installer does not have")
-    end
-    writeCabinet(file, packageRange, scratchPath .. "\\packages.cab")
-    file:close()
-    runWindowsCommand(windowsCommand.expand(scratchPath .. "\\packages.cab", packagesPath), "unpack the packages")
+        local packageRange = ranges[manifest.attachedIndex]
+        if packageRange == nil then
+            error("the bundle manifest names a container the installer does not have")
+        end
+        writeCabinet(file, packageRange, scratchPath .. "\\packages.cab")
+        file:close()
+        file = nil
+        runWindowsCommand(windowsCommand.expand(scratchPath .. "\\packages.cab", packagesPath), "unpack the packages")
 
-    local named = {}
-    for _, payload in ipairs(manifest.payloads) do
-        if payload.file ~= nil and payload.file:lower():match("%.msi$") and not named[payload.file] then
-            named[payload.file] = true
-            local renamed, renameErr =
-                os.rename(packagesPath .. "\\" .. payload.source, packagesPath .. "\\" .. payload.file)
-            if not renamed then
-                error("cannot name " .. payload.file .. ": " .. tostring(renameErr))
+        local named = {}
+        for _, payload in ipairs(manifest.payloads) do
+            if payload.file ~= nil and payload.file:lower():match("%.msi$") and not named[payload.file] then
+                named[payload.file] = true
+                local renamed, renameErr =
+                    os.rename(packagesPath .. "\\" .. payload.source, packagesPath .. "\\" .. payload.file)
+                if not renamed then
+                    error("cannot name " .. payload.file .. ": " .. tostring(renameErr))
+                end
             end
         end
+        if next(named) == nil then
+            error("the bundle manifest lists no MSI packages")
+        end
+    end)
+    if file ~= nil then
+        -- Close the installer on every failure path so the failed install can
+        -- remove the downloaded file. Keep the original error if closing fails too.
+        pcall(function()
+            file:close()
+        end)
     end
-    if next(named) == nil then
-        error("the bundle manifest lists no MSI packages")
+    if not ok then
+        error(err, 0)
     end
 end
 
@@ -644,6 +663,16 @@ local function normalizeArmArchType()
             return "armv5"
         elseif string.find(machine, "armv8l", 1, true) or string.find(machine, "armv8", 1, true) then
             return "armv7"
+        elseif string.find(machine, "aarch64", 1, true) then
+            -- A 32-bit userland on a 64-bit ARM kernel reports aarch64 from uname -m.
+            local longBitHandle = io.popen("getconf LONG_BIT 2>/dev/null")
+            if longBitHandle then
+                local longBit = (longBitHandle:read("*a") or ""):match("^%s*(.-)%s*$")
+                longBitHandle:close()
+                if longBit == "32" then
+                    return "armv7"
+                end
+            end
         end
     end
     -- Do not guess that an unknown 32-bit ARM host is armv7-compatible.
@@ -1282,7 +1311,18 @@ local function findAutoUvBuild(version)
     end
     local selectedBuild = selectUvBuild(builds, version)
     if selectedBuild == nil then
-        return nil, "uv-build has no build for " .. osType .. "/" .. archType .. "/" .. libc
+        local hasPlatformBuild = false
+        for _, build in ipairs(builds) do
+            if isSupportedUvBuild(build) then
+                hasPlatformBuild = true
+                break
+            end
+        end
+        local platform = osType .. "/" .. archType .. "/" .. libc
+        if hasPlatformBuild then
+            return nil, "uv-build has no " .. version .. " archive for " .. platform
+        end
+        return nil, "uv-build has no build for " .. platform
     end
     return selectedBuild
 end
@@ -1832,6 +1872,43 @@ local function uvBuildRejectUnpackedArchive(path, version)
     end
 end
 
+--- Whether the cloned python-build lists a definition for version. A failed
+--- listing is reported separately, so it is not mistaken for an unknown version.
+local function pythonBuildListsVersion(pythonBuildPath, version)
+    local handle, openErr = io.popen(shellQuote(pythonBuildPath) .. " --definitions 2>/dev/null")
+    if not handle then
+        return nil, openErr
+    end
+    local listed = false
+    local readOk, readErr = pcall(function()
+        while true do
+            local line, lineErr = handle:read("*l")
+            if line == nil then
+                if lineErr ~= nil then
+                    error(lineErr)
+                end
+                break
+            end
+            if line == version then
+                listed = true
+            end
+        end
+    end)
+    local closeOk, exitCode = pcall(function()
+        return handle:close()
+    end)
+    if not readOk then
+        return nil, readErr
+    end
+    if not closeOk then
+        return nil, exitCode
+    end
+    if exitCode ~= true and exitCode ~= 0 then
+        return nil, "exit code " .. tostring(exitCode)
+    end
+    return listed
+end
+
 function linuxCompile(ctx)
     local sdkInfo = ctx.sdkInfo["python"]
     local path = sdkInfo.path
@@ -1855,6 +1932,17 @@ function linuxCompile(ctx)
         error("git clone failed")
     end
     local pyenv_build_path = dest_pyenv_path .. "/plugins/python-build/bin/python-build"
+    local listed, listErr = pythonBuildListsVersion(pyenv_build_path, version)
+    if listed == nil then
+        error("could not read python-build's version list: " .. tostring(listErr))
+    end
+    if not listed then
+        error(
+            "Python "
+                .. version
+                .. " is not a version python-build can build. Run `vfox search python` to list the available versions."
+        )
+    end
     local definition_path = dest_pyenv_path .. "/plugins/python-build/share/python-build/" .. version
     print("Building python ...")
     -- Pass the definition inside the clone. With a bare version, python-build

@@ -78,8 +78,9 @@ vfox 加载 `metadata.lua`，命令需要时调用相应的钩子，并向钩子
 
 ### PostInstall
 
-`ctx.rootPath` 是 vfox 目录，`ctx.sdkInfo["python"]` 里有版本目录（`path`）和
-名字（`version`）。
+`ctx.rootPath` 是版本目录（`<vfox 目录>/cache/python/v-<版本>`），
+`ctx.sdkInfo["python"]` 里有其中的 `python-<版本>` 目录（`path`，Python 就装在这里）
+和名字（`version`）。
 
 - Linux 和 macOS 上，把 pyenv 克隆到 `ctx.rootPath .. "/pyenv"`，运行
   `python-build <定义文件> <path>`，结束后删掉克隆。`<定义文件>` 是该版本在克隆里的完整路径
