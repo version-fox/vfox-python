@@ -352,4 +352,38 @@ function python_version.newer_first(a, b)
     return a > b
 end
 
+--- Orders CPython entries ({ version = ... }) for Available. The order is
+--- newer_first, except that a pre-release or free-threaded build whose final
+--- release is not listed goes after every final release. A free-threaded build
+--- or pre-release with a listed final release stays next to it, below the final
+--- release. vfox takes the first entry of Available as `latest`, before
+--- PreInstall runs, so the first entry must be a standard release whenever the
+--- list has one. Snapshots stay after every release.
+function python_version.order_available(entries)
+    local finals = {}
+    for _, entry in ipairs(entries) do
+        local name = entry.version
+        if python_version.is_plain(name) and not isSnapshot(name) then
+            finals[numberPart(name)] = true
+        end
+    end
+    local function deferred(name)
+        if isSnapshot(name) then
+            return true
+        end
+        if python_version.is_plain(name) then
+            return false
+        end
+        return not finals[numberPart(name)]
+    end
+    table.sort(entries, function(left, right)
+        local leftDeferred, rightDeferred = deferred(left.version), deferred(right.version)
+        if leftDeferred ~= rightDeferred then
+            return rightDeferred
+        end
+        return python_version.newer_first(left.version, right.version)
+    end)
+    return entries
+end
+
 return python_version

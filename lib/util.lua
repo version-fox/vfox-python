@@ -2115,9 +2115,11 @@ local function pyenvVersionNote(version)
     return ""
 end
 
---- Sorts CPython items ({ version = ... }) newest first, by python_version.newer_first.
---- An item whose version does not start with a digit, such as a GraalPy or PyPy name,
---- keeps its place after the CPython releases, in its original order.
+--- Sorts CPython items ({ version = ... }) newest first, by
+--- python_version.order_available: a build whose final release is not listed
+--- yet comes after every final release. An item whose version does not start
+--- with a digit, such as a GraalPy or PyPy name, keeps its place after the
+--- CPython releases, in its original order.
 local function sortNewestFirst(items)
     local releases, others = {}, {}
     for _, item in ipairs(items) do
@@ -2127,9 +2129,7 @@ local function sortNewestFirst(items)
             table.insert(others, item)
         end
     end
-    table.sort(releases, function(a, b)
-        return python_version.newer_first(a.version, b.version)
-    end)
+    python_version.order_available(releases)
     for _, item in ipairs(others) do
         table.insert(releases, item)
     end

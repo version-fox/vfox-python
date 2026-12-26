@@ -4,6 +4,9 @@
 
 ## 0.6.5
 
+- 版本列表现在会把尚未有正式版的预发布版或自由线程版排在所有正式版之后。vfox 在运行 PreInstall
+  之前就按第一条解析 `@latest`，因此 `vfox install python@latest` 现在会安装最新的标准正式版，
+  而不是更新的预发布版（如 `3.16.0a3`）。
 - 加固版本与安装边界：`latest` 不再选中预发布版或命名实现；GraalPy 与链接安装按真实发布版本排序；uv/asdf 平台后缀不会泄漏进 `.python-version` 请求；精确源码安装会读取最新 pyenv tag。uv-build 的嵌套安装目录现在会正确加入 `PATH`，`PreUse` 会拒绝缺少 `bin/python` 的损坏安装，Unix 构建和诊断命令会引用含空格或 shell 字符的路径。
 - uv-build 现在会识别 vfox 报出的 32 位主机名：将 `arm` 匹配为 `armv7`，glibc armv7 构建默认使用 `gnueabihf`，软浮点主机使用 `gnueabi`，Windows 的 `386`/`x86` 匹配为 `i686`。Go 与 python-build-standalone 使用不同名字时，不再因此回退到源码构建。
 - GitHub 对 GraalPy 发布列表以 401 响应时，插件会再请求一次并去掉 `GITHUB_TOKEN` 或 `GH_TOKEN`。过期或不适用的令牌不会再隐藏公开发布列表，并且只报告一次被拒绝的令牌警告。
