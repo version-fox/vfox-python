@@ -17,7 +17,7 @@
 -- python.org routes do, so python3 resolves to the selected version.
 local test = require("vfox.test")
 
-test.load({
+local plugin = test.load({
     os = "windows",
     arch = "amd64",
     env = {},
@@ -146,6 +146,17 @@ runInstall(root, version, nestedPrefix)
 local targets = copyTargets()
 assertAliases(targets, nestedPrefix, version)
 assert(targets[1] == nestedPrefix .. "\\python3.exe", tostring(targets[1]))
+
+-- `vfox install python@3.12 --as web` passes the name of the copy as the version. The
+-- names of the aliases come from the version in the note, which PreInstall resolved.
+prefix = "C:\\vfox\\cache\\python\\v-web\\python-web"
+commands = {}
+present = { [prefix .. "\\python.exe"] = true, [prefix .. "\\Scripts\\pip.exe"] = true }
+plugin:PostInstall({
+    rootPath = "C:\\vfox",
+    sdkInfo = { python = { name = "python", path = prefix, version = "web", note = "uv-build: 3.12.16" } },
+})
+assertAliases(copyTargets(), prefix, "3.12.16")
 
 -- Linux and macOS archives already have bin/python3, so nothing is copied there.
 OS_TYPE = "linux"
