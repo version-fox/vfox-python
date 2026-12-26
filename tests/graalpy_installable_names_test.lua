@@ -43,6 +43,9 @@ local assetNames = {
         "graalpy-24.2.0-macos-amd64.tar.gz",
         "graalpy-24.2.0-macos-aarch64.tar.gz",
     },
+    -- 23.1 already has the current name. 22.3.0 has only its legacy name.
+    ["graal-23.1.0"] = { "graalpy-23.1.0-linux-amd64.tar.gz" },
+    ["vm-22.3.0"] = { "graalpython-22.3.0-linux-amd64.tar.gz", "graalpython-22.3.0-windows-amd64.zip" },
     -- Oracle stopped publishing macos-amd64 archives with 25.0.2.
     ["graal-25.0.2"] = {
         "graalpy-25.0.2-linux-amd64.tar.gz",
@@ -97,13 +100,26 @@ local function assertListed(osType, arch, expected)
 end
 
 -- The archive list cannot be read: numbered names stay, since an install does not need it.
+local printed = {}
+local oldPrint = print
+print = function(message)
+    table.insert(printed, tostring(message))
+end
 assertListed("linux", "amd64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpy-25.0.2 graalpython-22.3.0 pypy3.11-7.3.20")
+print = oldPrint
 assert(state.requests == 1, "one request for all names, got " .. state.requests)
+assert(
+    table.concat(printed, "\n"):find("Could not check which GraalPy releases have an archive", 1, true),
+    "a list that was not checked must say so"
+)
 
 -- Without the API the 23.0.0 URL is built from the version name.
 local URL = base .. "graal-23.0.0/graalpython-23.0.0-linux-amd64.tar.gz"
 local constructed = plugin:PreInstall({ version = "graalpy-23.0.0" })
 assert(constructed.url == URL, tostring(constructed.url))
+-- Only the 23.0 files have that name.
+constructed = plugin:PreInstall({ version = "graalpy-23.1.0" })
+assert(constructed.url == base .. "graal-23.1.0/graalpy-23.1.0-linux-amd64.tar.gz", tostring(constructed.url))
 
 state.status = 200
 local listed = plugin:PreInstall({ version = "graalpy-23.0.0" })
@@ -119,12 +135,18 @@ assertListed(
 )
 -- Oracle has no archive at all for this platform.
 assertListed("linux", "armv7", "3.15.3 graalpython-22.3.0 pypy3.11-7.3.20")
+-- The Windows list comes from the archives, and a legacy 22.3.0 archive is not graalpy-22.3.0.
+RUNTIME.osType, RUNTIME.archType = "windows", "amd64"
+for _, item in ipairs(parseGraalPyWindowsVersions()) do
+    assert(not item.version:find("22.3.0", 1, true), item.version)
+end
 RUNTIME.osType, RUNTIME.archType = "linux", "amd64"
 
 local ok, err = pcall(function()
     plugin:PreInstall({ version = "graalpy-dev" })
 end)
 assert(not ok and tostring(err):find("Unsupported GraalPy version: graalpy-dev", 1, true), tostring(err))
+assert(tostring(err):find("`vfox search python`", 1, true), tostring(err))
 
 -- The directory inside the 23.0.0 archive is graalpy-23.0.0-*, unlike the file name.
 local root = "/home/test/.vfox/cache/python/v-graalpy-23.0.0"
