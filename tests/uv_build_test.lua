@@ -97,11 +97,11 @@ pauseBeforeIndexRetry = function() end
 
 local available = plugin:Available({})
 assert(#available == 3, tostring(#available))
--- The list is newest first whatever order the index returns: 3.13.1 free-threaded is
--- newer than 3.12.8.
-assert(available[1].version == "3.13.1t", available[1].version)
-assert(available[2].version == "3.12.8", available[2].version)
-assert(available[3].version == "3.11.11", available[3].version)
+-- The list is newest final release first: 3.13.1t is free-threaded and its final
+-- 3.13.1 is not listed, so it comes after the final releases.
+assert(available[1].version == "3.12.8", available[1].version)
+assert(available[2].version == "3.11.11", available[2].version)
+assert(available[3].version == "3.13.1t", available[3].version)
 
 local package = plugin:PreInstall({ version = "3.12.8" })
 assert(package.version == "3.12.8", package.version)

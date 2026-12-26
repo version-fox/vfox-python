@@ -7,6 +7,9 @@
 - `vfox install --as <名字>` 现在也支持源码构建、GraalPy 和 python.org 安装包，不再只支持 uv-build
   归档。副本的注册表条目以副本的名字登记，内容描述实际安装的 Python。Windows 上，`PATH` 现在总是
   同时加入安装目录和其中的 `bin`，所以 GraalPy 副本叫什么名字都能找到。
+- 版本列表现在会把尚未有正式版的预发布版或自由线程版排在所有正式版之后。vfox 在运行 PreInstall
+  之前就按第一条解析 `@latest`，因此 `vfox install python@latest` 现在会安装最新的标准正式版，
+  而不是更新的预发布版（如 `3.16.0a3`）。
 - macOS 上，`vfox link --detect python` 现在只把 python.org 的 Python 列出一次，后缀为 `-pythonorg`，
   不再另外列为 `-local` 或 `-system`。Intel Mac 上 Homebrew 的 Python 现在是 `-brew`，不再是 `-local`。
 

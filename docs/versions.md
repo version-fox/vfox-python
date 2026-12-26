@@ -35,15 +35,19 @@ name that matches, and a bare name beats the same release with a source suffix
 such as `-system`. A plain request never picks a free-threaded (`t`) or
 pre-release name, so `python@3.13` is not `python@3.13t`.
 
-`latest` is resolved by `PreInstall` to the first version `Available` returns that
-is not a free-threaded build. The list is newest CPython first, so this is the newest
-standard CPython release the platform lists, which can be a pre-release when one
-exists. A free-threaded build such as `3.13.18t` is installed only when its name asks
-for it, even when it is newer than every standard release. GraalPy is selected by its
-full name. In the default mode on Linux and macOS, `latest` is not
-resolved in the uv-build index, so it stays the newest release in the list: it
-installs from its archive when the index lists that release, and is built from
-source, with a line saying so, when pyenv lists a newer one.
+For `latest`, vfox takes the first entry of the list `Available` returns and passes
+that name to `PreInstall`. The list puts final releases first, newest first: a final
+release comes before its pre-release and its free-threaded build, and a pre-release
+or free-threaded build whose final release is not listed yet comes after every final
+release. So `latest` is the newest standard CPython release the platform lists
+whenever the list has one. When `PreInstall` itself receives `latest`, it picks the
+first standard CPython release in the list, and stops and asks for a version if there
+is none. A free-threaded build such as `3.13.18t` is meant to be installed by its full
+name, even when it is newer than every standard release. GraalPy is selected by its
+full name. In the default mode on Linux and macOS, `latest` is not resolved in the
+uv-build index, so it stays the newest release in the list: it installs from its
+archive when the index lists that release, and is built from source, with a line
+saying so, when pyenv lists a newer one.
 
 ## Where the list comes from
 
@@ -55,7 +59,9 @@ source, with a line saying so, when pyenv lists a newer one.
 
 In the default mode on Linux and macOS, a CPython release that both lists name is
 listed once. The newest release comes first, and a final release comes before its
-pre-release and its free-threaded build. The source of each install is chosen by
+pre-release and its free-threaded build. A pre-release or free-threaded build whose
+final release is not listed yet comes after every final release, so the first entry
+is a final release whenever one is listed. The source of each install is chosen by
 PreInstall, not by the list: see [uv.md](uv.md).
 
 On Windows the plugin reads the download page once and keeps only the exact
