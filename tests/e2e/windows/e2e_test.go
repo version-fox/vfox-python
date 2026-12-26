@@ -110,6 +110,11 @@ Invoke-Expression "$(vfox env -s pwsh)"
 python -V
 python -m pip --version
 pip --version
+$pythonDir = Split-Path (Get-Command python).Source
+$python3Dir = Split-Path (Get-Command python3).Source
+if ($pythonDir -ne $python3Dir) {
+    throw "python3 resolved to $python3Dir instead of $pythonDir"
+}
 `, minor, minor))
 		common.RequireContains(t, output, "Python "+uvVersion, "uv-build Python")
 		common.RequireContains(t, output, "pip", "uv-build pip")

@@ -1909,6 +1909,9 @@ function uvBuildInstall(ctx)
         fixShebangLines(extractedPath)
     else
         ensureWindowsUvBuildPip(extractedPath)
+        -- uv-build archives only have python.exe and pythonw.exe. Create the
+        -- python3 aliases the python.org routes get, so python3 runs this version.
+        createPythonAliases(extractedPath, version)
     end
 
     print("Install Python uv-build success!")
