@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- 源码构建不再运行当前目录下与所请求版本同名的文件（如 `3.11.8`）。现在传给 python-build 的是它
+  自带定义文件的完整路径，因此 `PYTHON_BUILD_DEFINITIONS` 目录里的定义不会被使用。
 - macOS 上，`vfox link --detect python` 现在只把 python.org 的 Python 列出一次，后缀为 `-pythonorg`，
   不再另外列为 `-local` 或 `-system`。Intel Mac 上 Homebrew 的 Python 现在是 `-brew`，不再是 `-local`。
 
