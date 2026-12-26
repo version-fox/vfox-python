@@ -126,6 +126,48 @@ assert(
     "a bare X.Y still resolves when it is the only match"
 )
 
+-- A pyenv development snapshot such as 3.16-dev is a pre-release: a plain
+-- request skips it (with or without a source suffix), while naming it directly
+-- still resolves to it.
+local snapshots = set({ "3.12-dev", "3.15.3", "3.16-dev", "3.16t-dev", "3.16.0-dev" })
+local snapshotCases = {
+    { "3", "3.15.3" },
+    { "3.12", nil },
+    { "3.16", nil },
+    { "3.16t", nil },
+    { "3.16-dev", "3.16-dev" },
+    { "3.16t-dev", "3.16t-dev" },
+}
+for _, case in ipairs(snapshotCases) do
+    local got = python_version.find_release(snapshots, case[1])
+    assert(got == case[2], case[1] .. " selected " .. tostring(got) .. ", want " .. tostring(case[2]))
+end
+assert(not python_version.is_plain("3.16-dev"), "3.16-dev is not a plain release")
+assert(not python_version.is_plain("3.16t-dev"), "3.16t-dev is not a plain release")
+assert(not python_version.is_plain("3.16-dev-system"), "3.16-dev-system is not a plain release")
+assert(python_version.find_installed(set({ "3.15.3", "3.16-dev" }), "3") == "3.15.3")
+assert(python_version.find_installed(set({ "3.16-dev" }), "3.16-dev") == "3.16-dev")
+assert(python_version.find_installed(set({ "3.15.3-system", "3.16-dev-system" }), "system") == "3.15.3-system")
+assert(python_version.newest_installed({ "3.15.3", "3.16-dev" }) == "3.15.3")
+
+-- .python-version goes through find_installed and must agree with vfox use, which goes
+-- through find_release, when a bare X.Y is installed next to a patch release.
+for _, case in ipairs({
+    { { "2.7", "2.7.18" }, "2.7", "2.7.18" },
+    { { "3.12", "3.12.8" }, "3.12", "3.12.8" },
+    { { "2.7" }, "2.7", "2.7" },
+    { { "3.16-dev" }, "3.16", nil },
+}) do
+    local names = set(case[1])
+    for _, find in ipairs({ "find_installed", "find_release" }) do
+        local got = python_version[find](names, case[2])
+        assert(
+            got == case[3],
+            find .. " " .. case[2] .. " selected " .. tostring(got) .. ", want " .. tostring(case[3])
+        )
+    end
+end
+
 -- A source suffix is not part of the release. -opt does not make a name
 -- free-threaded, and -uv keeps a free-threaded release free-threaded.
 local linked = set({ "3.12.8-opt", "3.13.1t-uv", "3.14.0a4t-uv" })
@@ -180,7 +222,7 @@ assert(python_version.newest_installed({ "graalpy-24.2.0" }) == "graalpy-24.2.0"
 
 -- `latest` is a standard CPython release, never a pre-release or named implementation.
 local savedListed = listed
-listed = { "3.16.0a2", "graalpy-24.2.0" }
+listed = { "3.16.0a2", "3.16-dev", "graalpy-24.2.0" }
 local latestOk, latestErr = pcall(function()
     return plugin:PreInstall({ version = "latest" })
 end)
@@ -198,6 +240,22 @@ package = plugin:PreInstall({ version = "3.12.9" })
 assert(package.version == "3.12.9", package.version)
 assert(reads == before, "an exact request must not read the version list")
 
+-- PreInstall skips pyenv -dev snapshots for partial requests, while naming one
+-- explicitly still selects it without reading the version list.
+savedListed = listed
+listed = { "3.13.1", "3.16-dev", "3.16t-dev" }
+before = reads
+package = plugin:PreInstall({ version = "3" })
+assert(package.version == "3.13.1", package.version)
+assert(reads > before, "a partial request must read the version list")
+package = plugin:PreInstall({ version = "3.16" })
+assert(package.version == "3.16", package.version)
+before = reads
+package = plugin:PreInstall({ version = "3.16-dev" })
+assert(package.version == "3.16-dev", package.version)
+assert(reads == before, "an explicit -dev request must not read the version list")
+listed = savedListed
+
 -- PreUse on Linux checks whether an installation is linked. The stub answers
 -- "yes", so PreUse returns before the health check and only the name matters.
 io.popen = function()
@@ -212,7 +270,7 @@ io.popen = function()
 end
 
 local installed = {}
-for _, name in ipairs({ "3.12.16", "3.12.16-system", "3.13.18t" }) do
+for _, name in ipairs({ "3.12.16", "3.12.16-system", "3.13.18t", "3.16-dev" }) do
     installed[name] = {
         name = "python",
         version = name,
@@ -230,11 +288,15 @@ local function use(version)
     })
 end
 
+assert(use("3").version == "3.12.16", use("3").version)
 assert(use("3.12").version == "3.12.16", use("3.12").version)
 assert(use("3.12.16").version == "3.12.16", use("3.12.16").version)
 assert(use("3.13t").version == "3.13.18t", use("3.13t").version)
 -- Only the free-threaded 3.13.18t is installed, and a plain request never picks it.
 assert(use("3.13").version == "3.13", use("3.13").version)
+-- A -dev snapshot is skipped by partial requests and selected only when named.
+assert(use("3.16").version == "3.16", use("3.16").version)
+assert(use("3.16-dev").version == "3.16-dev", use("3.16-dev").version)
 
 -- newer_first orders a newest-first list: the release numbers decide, a final build
 -- comes before its free-threaded build and before its pre-release, and a pyenv
