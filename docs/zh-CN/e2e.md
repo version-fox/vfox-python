@@ -44,7 +44,8 @@ Windows，在 runner 上：
 
 - `installer`：CPython 3.12.2，下载地址是 EXE：`python-3.12.2-amd64.exe`。
 - `MSI installer`：CPython 3.4.4，python.org 只发布了它的 MSI。下载地址是 `python-3.4.4.amd64.msi`，`python3` 会解析到插件创建的别名。子测试需要 `System32` 里有 `msvcr100.dll`：设置了 `CI=true`（GitHub Actions 会设置）且缺少该 DLL 时，子测试安装 Visual C++ 2010 x64 运行库；其他环境下则跳过，并给出原因。安装步骤见 [平台](platforms.md#windows)。
-- `mirror`、`uv-build`、`graalpy`、`python-version`：和 Linux 一样。GraalPy 子测试在
+- `mirror`、`uv-build`、`graalpy`、`python-version`：和 Linux 一样。`uv-build` 子测试还会检查
+  `python3` 和 `python` 解析到同一个目录。GraalPy 子测试在
   `py -0p` 里找到自己的项，因为启动器注册默认开启。
 
 Windows，在容器里：GraalPy 25.5.5（Community，Python 3.13）。
