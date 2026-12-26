@@ -1634,7 +1634,9 @@ end
 --- error, because a list that is cut short looks like releases that do not exist.
 local function readGraalPyReleasePages()
     local headers = gitHubApiHeaders()
-    local result, url, pages = {}, GRAALPY_RELEASES_URL, 0
+    local result, pages = {}, 0
+    ---@type string|nil
+    local url = GRAALPY_RELEASES_URL
     while url ~= nil do
         pages = pages + 1
         if pages > GRAALPY_MAX_PAGES then
@@ -1832,15 +1834,13 @@ local function installableNames(names)
             if available == nil then
                 available = {}
                 local ok, releases = pcall(getGraalPyReleases, platform.suffix)
-                if ok and #releases == 0 then
-                    ok, releases = false, "the release list names no archive for this platform"
-                end
-                if ok then
+                if ok and #releases > 0 then
                     for _, release in ipairs(releases) do
                         available[release.version] = true
                     end
                 else
-                    print("Warning: Could not check which GraalPy releases have an archive: " .. tostring(releases))
+                    local reason = ok and "the release list names no archive for this platform" or tostring(releases)
+                    print("Warning: Could not check which GraalPy releases have an archive: " .. reason)
                     available = false
                 end
             end
