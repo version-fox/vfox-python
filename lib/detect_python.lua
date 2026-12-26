@@ -222,13 +222,20 @@ end
 
 local function vfox_home()
     local pluginDirectory = (RUNTIME and RUNTIME.pluginDirPath) or ""
-    local home = normalize(pluginDirectory):match("^(.*)/plugins/[^/]+$")
+    -- vfox installs plugins at <root>/plugin/<name> (singular).
+    local home = normalize(pluginDirectory):match("^(.*)/plugin/[^/]+$")
     if home and home ~= "" then
         return home
     end
     local configured = env("VFOX_HOME")
     if configured and configured ~= "" then
         return normalize(configured)
+    end
+    -- vfox keeps using the old ~/.version-fox root when that directory exists,
+    -- and creates ~/.vfox otherwise.
+    local legacy = normalize(join(home_dir(), ".version-fox"))
+    if legacy ~= "" and path_exists(legacy) then
+        return legacy
     end
     return normalize(join(home_dir(), ".vfox"))
 end
@@ -237,11 +244,12 @@ end
 --- must never be reported: it is already a vfox version, and linking it would
 --- make the version point at itself.
 local function is_vfox_path(prefix)
-    if normalize(prefix):find("/.vfox/", 1, true) then
+    local value = normalize(prefix)
+    if value:find("/.vfox/", 1, true) or value:find("/.version-fox/", 1, true) then
         return true
     end
     local home = vfox_home()
-    return home ~= "" and path_under(prefix, home)
+    return home ~= "" and path_under(value, home)
 end
 
 local function is_root(prefix)
