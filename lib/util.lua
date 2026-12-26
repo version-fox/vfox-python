@@ -1855,8 +1855,11 @@ function linuxCompile(ctx)
         error("git clone failed")
     end
     local pyenv_build_path = dest_pyenv_path .. "/plugins/python-build/bin/python-build"
+    local definition_path = dest_pyenv_path .. "/plugins/python-build/share/python-build/" .. version
     print("Building python ...")
-    status = os.execute(shellQuote(pyenv_build_path) .. " " .. shellQuote(version) .. " " .. shellQuote(path))
+    -- Pass the definition inside the clone. With a bare version, python-build
+    -- runs a file of that name in the current directory instead.
+    status = os.execute(shellQuote(pyenv_build_path) .. " " .. shellQuote(definition_path) .. " " .. shellQuote(path))
     if status ~= 0 then
         -- python-build only shows the tail of its log, which is ensurepip's
         -- traceback. The usual cause is a build dependency that is not installed:

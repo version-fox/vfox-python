@@ -260,5 +260,51 @@ for _, request in ipairs(state.requests) do
 end
 state.tag = "v2.9.0"
 
+-- The source build passes the definition inside the clone by path, so
+-- python-build cannot run a file in the working directory named like the version.
+local buildCommands = {}
+local oldPopen = io.popen
+os.execute = function(command)
+    table.insert(buildCommands, command)
+    if command:find("git ", 1, true) then
+        return 0
+    end
+    return 1
+end
+io.popen = function(command)
+    if command:find("--definitions", 1, true) then
+        local lines = { "3.11.8" }
+        local index = 0
+        return {
+            read = function()
+                index = index + 1
+                return lines[index]
+            end,
+            close = function()
+                return 0
+            end,
+        }
+    end
+    return oldPopen(command)
+end
+ok, err = pcall(linuxCompile, {
+    rootPath = "/home/test/vfox",
+    sdkInfo = {
+        python = { path = "/home/test/vfox/cache/python/v-3.11.8/python-3.11.8", version = "3.11.8" },
+    },
+})
+io.popen = oldPopen
+assert(not ok and tostring(err):find("python build failed", 1, true), tostring(err))
+assert(#buildCommands == 2, table.concat(buildCommands, "\n"))
+assert(
+    buildCommands[2]:find(
+        "'/home/test/vfox/pyenv/plugins/python-build/share/python-build/3.11.8' "
+            .. "'/home/test/vfox/cache/python/v-3.11.8/python-3.11.8'",
+        1,
+        true
+    ),
+    buildCommands[2]
+)
+
 print = oldPrint
 print("PASS: the pyenv list comes whole from the GitHub tree at the latest pyenv tag")
