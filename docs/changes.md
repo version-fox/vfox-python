@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- A source build no longer runs a file in the current directory that is named like the
+  requested version, such as `3.11.8`. python-build now gets the full path of its own
+  definition, so definitions in `PYTHON_BUILD_DEFINITIONS` directories are not used.
 - The version list now places a pre-release or free-threaded build whose final
   release is not listed after every final release. vfox resolves `@latest` from the
   first entry before PreInstall runs, so `vfox install python@latest` now installs

@@ -85,7 +85,9 @@ vfox 加载 `metadata.lua`，命令需要时调用相应的钩子，并向钩子
 和名字（`version`）。
 
 - Linux 和 macOS 上，把 pyenv 克隆到 `ctx.rootPath .. "/pyenv"`，运行
-  `python-build <版本> <path>`，结束后删掉克隆。
+  `python-build <定义文件> <path>`，结束后删掉克隆。`<定义文件>` 是该版本在克隆里的完整路径
+  `<root>/pyenv/plugins/python-build/share/python-build/<version>`，所以当前目录下与版本同名的
+  文件不会被运行，`PYTHON_BUILD_DEFINITIONS` 目录里的定义也不会被读取。
 - Windows 上，CPython 的 EXE 用 Windows 自带的 `expand.exe` 从里面解出 MSI，把 MSI 安装进
   `path`，删除临时目录，再用 `ensurepip` 装 pip。MSI 直接安装。别名可执行文件复制到
   `python.exe` 旁边。
