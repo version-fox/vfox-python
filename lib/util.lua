@@ -251,6 +251,28 @@ local function createPythonAliases(qInstallPath, version)
     end
 end
 
+-- Stops the install, and deletes the download, unless the file is the installer python.org
+-- publishes for this version. The file may come from a mirror, and vfox has no checksum for it.
+local function verifyInstaller(installerPath, version, filename)
+    print("Verifying installer...")
+    local arch = filename:match("[.-](amd64)%.%a+$") or filename:match("[.-](arm64)%.%a+$") or "386"
+    local command =
+        windowsCommand.verifyInstaller(installerPath, version, arch, windowsCommand.unsignedInstallers[filename])
+    local ok, exitCode = pcall(os.execute, command)
+    if ok and exitCode == 0 then
+        return
+    end
+    local message = "Installer rejected: "
+        .. installerPath
+        .. " could not be confirmed as the installer python.org publishes for Python "
+        .. version
+    local removed, removeErr = os.remove(installerPath)
+    if not removed then
+        message = message .. ". The file could not be deleted, do not run it: " .. tostring(removeErr)
+    end
+    error(message)
+end
+
 function windowsInstallMsi(path, url, version, filename)
     -- WARNNING:
     -- The msi installer for python 2.x must be downloaded to another directory
@@ -270,6 +292,7 @@ function windowsInstallMsi(path, url, version, filename)
     if err ~= nil then
         error("Downloading installer failed")
     end
+    verifyInstaller(qInstallFile, version, filename)
 
     -- Install msi
     print("Installing python...")
@@ -402,6 +425,7 @@ function windowsInstallExe(path, url, version, filename)
     if err ~= nil then
         error("Downloading installer failed")
     end
+    verifyInstaller(qInstallFile, version, filename)
 
     -- Packages: the bundle keeps its MSI packages in a cabinet inside the installer. expand.exe,
     -- which ships with Windows, unpacks it, so the plugin bundles no extraction tool. The

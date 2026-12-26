@@ -15,7 +15,9 @@ export VFOX_PYTHON_MIRROR=https://mirrors.huaweicloud.com/python/
 它会影响：
 
 - Windows 上从 `<镜像>/<版本>/python-<版本>-<架构>.exe` 下载安装包；python.org
-  只发布 MSI 时，从 `<镜像>/<版本>/python-<版本>.<架构>.msi` 下载。
+  只发布 MSI 时，从 `<镜像>/<版本>/python-<版本>.<架构>.msi` 下载。文件必须是
+  python.org 为该版本发布的那一个，见[安装包检查](platforms.md#windows)。重新打包或重新签名的
+  安装包会让安装以 `Installer rejected` 停止。
 - Linux 和 macOS 上，插件通过 `PYTHON_BUILD_MIRROR_URL` 把镜像交给
   python-build，源码包从镜像下载。
 - `PreInstall` 检查源码版本是否存在时，问的是镜像，不是 python.org。
@@ -28,7 +30,8 @@ export VFOX_PYTHON_MIRROR=https://mirrors.huaweicloud.com/python/
 源码构建，它不会跳过校验：python-build 仍会用 pyenv 定义里记录的校验和检查每个
 源码包，内容不一致时构建会因校验和不匹配而失败。
 
-Windows 上，插件在解包和运行下载的安装包之前不会校验它。只使用你信任的镜像。
+Windows 上，插件在解包和运行安装包之前会检查它，见[平台](platforms.md#windows)。镜像改动过的文件会让安装以
+`Installer rejected` 失败。
 
 ### 镜像需要包含什么
 

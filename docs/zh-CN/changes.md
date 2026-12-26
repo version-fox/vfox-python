@@ -4,6 +4,9 @@
 
 ## 未发布
 
+- Windows 上，python.org 安装包在解包或运行之前会先经过检查：必须带有 Python Software Foundation 的
+  有效签名，并且版本和架构与请求的一致；2.5 到 2.5.2 没有签名的安装包则与固定的 SHA-256 比较。镜像提供
+  其他文件时，安装现在会以 `Installer rejected` 失败。见[平台](platforms.md#windows)。
 - 版本列表现在会把尚未有正式版的预发布版或自由线程版排在所有正式版之后。vfox 在运行 PreInstall
   之前就按第一条解析 `@latest`，因此 `vfox install python@latest` 现在会安装最新的标准正式版，
   而不是更新的预发布版（如 `3.16.0a3`）。

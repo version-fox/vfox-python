@@ -136,6 +136,26 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.0'
+          cache: false
+      # Genuine installers must pass, and changed, foreign or older ones must not.
+      - name: Check real and changed installers
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:INSTALLER_DIR = Join-Path $env:RUNNER_TEMP 'installers'
+          New-Item -ItemType Directory -Path $env:INSTALLER_DIR | Out-Null
+          $files = @('3.14.5/python-3.14.5-amd64.exe', '3.4.4/python-3.4.4.amd64.msi')
+          foreach ($version in @('2.5', '2.5.1', '2.5.2')) {
+            $files += "$version/python-$version.msi", "$version/python-$version.amd64.msi"
+          }
+          foreach ($file in $files) {
+            Invoke-WebRequest -Uri "https://www.python.org/ftp/python/$file" -OutFile (Join-Path $env:INSTALLER_DIR (Split-Path -Leaf $file))
+          }
+          Copy-Item -LiteralPath (Get-Process -Id $PID).Path -Destination (Join-Path $env:INSTALLER_DIR 'microsoft.exe')
+          go run github.com/yuin/gopher-lua/cmd/glua@v1.1.1 tests/windows_installer_check.lua
       - name: Install released vfox
         env:
           GH_TOKEN: ${{ github.token }}

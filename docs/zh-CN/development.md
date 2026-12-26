@@ -22,6 +22,7 @@ lib/python_version.lua          版本解析和已安装名字匹配
 lib/detect_python.lua           Detect 钩子的来源和过滤
 tests/*_test.lua                离线的钩子测试，由 vfox plugin test 运行
 tests/windows_install_layouts.lua  Windows 命令路径，进程调用用 stub 代替
+tests/windows_installer_check.lua  对真实文件运行安装包检查，仅限 Windows
 tests/e2e/                      Go 端到端套件，覆盖 Linux 和 Windows，见 e2e.md
 tests/fixtures/                 .python-version 测试用的文件
 .github/workflows/              test、lint、license、e2e 和 publish
@@ -209,7 +210,9 @@ local versions = plugin:Available({})
 
 `tests/windows_install_layouts.lua` 由 GopherLua 运行，因为它在 stub 的进程调用
 下执行 `PostInstall` 里真实的 shell 脚本。它检查原生参数编码、MSI 目标引号、
-`%` junction、退出码传递和每条失败路径。
+`%` junction、退出码传递和每条失败路径。`tests/windows_installer_check.lua` 用真实的、被改动的和
+其他发布者的文件运行 python.org 安装包检查，因此需要 Windows；`test.yml` 会下载这些文件，并通过
+`INSTALLER_DIR` 传入所在目录。
 
 E2E 套件在 `tests/e2e` 里，使用 Go 编写。Linux 包在 runner 上安装 CPython
 源码构建（`VFOX_PYTHON_USE_UV_BUILD=0`）、镜像构建、uv-build 和 GraalPy，还会运行 `vfox link --detect` 和项目
@@ -258,7 +261,7 @@ vfox 的全局变量，只关闭 `duplicate-set-field`（测试会有意替换 `
 
 - `test.yml` 在 `ubuntu-latest` 和 `windows-latest` 上用 vfox 1.1.0（校验和
   固定）跑离线测试，在 Linux 上跑 GopherLua 布局测试，并用带空格和 Shell 字符的路径，
-  由发布版 vfox 1.0.12 在 Windows 上通过 EXE 安装包真实安装一次 CPython 3.14.5。在 Windows 上，它还用关闭的代理执行 `VFOX_PYTHON_USE_UV_BUILD=1` 的搜索，检查索引重试确实等待，并在三次尝试后失败。
+  由发布版 vfox 1.0.12 在 Windows 上通过 EXE 安装包真实安装一次 CPython 3.14.5。在 Windows 上，它还会用真实的、被改动的和其他发布者的文件运行安装包检查，并用关闭的代理执行 `VFOX_PYTHON_USE_UV_BUILD=1` 的搜索，检查索引重试确实等待，并在三次尝试后失败。
 - `lint.yml` 跑 StyLua、LuaLS 和 actionlint。它的 `docs` 作业运行 `.github/scripts/check_docs_parity.py`，比较中文页与英文页的结构而不比较句子：页面是否成对、`VFOX_*` 变量名、代码块数量和相对链接。译文是否通顺仍需人工阅读。
 - `license.yml` 跑许可证头检查。
 - `e2e.yml` 在 Linux 和 Windows 上真实构建、安装 Python，包括镜像、uv-build

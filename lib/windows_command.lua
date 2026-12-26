@@ -155,6 +155,82 @@ try {
     )
 end
 
+-- python.org never signed the installers of these three releases. The values are the SHA-256 of
+-- the files it publishes, whose MD5 is the one on the release pages.
+command.unsignedInstallers = {
+    ["python-2.5.msi"] = "a229aad91b0db396222d255f07312483d904aa3155c249a39152489d29158084",
+    ["python-2.5.amd64.msi"] = "3619c635ebd56461696cc5e3dfaa26617cae20a2fa8af026dbafe3f5e7e66ea7",
+    ["python-2.5.1.msi"] = "02cdb49aae617b87ebe17f7c56d7644a132ea1ea6f190474d5fc5e99947713c5",
+    ["python-2.5.1.amd64.msi"] = "1575f0c7d4cbe47e9fc5840e9ade4992d76d1de36ef8e9ecb566e26911d1f6b3",
+    ["python-2.5.2.msi"] = "ce1ce6ff8d382497dc32cc47fe109c37844fe7c1c2a3d55f140d84a308c34cc1",
+    ["python-2.5.2.amd64.msi"] = "72ef962efd02b177763228f9eea12e0ff61314555b0b35703e6312108b9cb082",
+}
+
+-- Exits with 0 only when the file is the python.org installer of this version and architecture
+-- ("amd64", "arm64" or "386"). Anything else, including a check that cannot run, prints the
+-- reason and exits with 1. The file needs a valid Authenticode signature by the Python Software
+-- Foundation, and the signed content must name the version and architecture, because an older
+-- installer is signed as well. For the few files that were never signed, sha256 is compared
+-- instead.
+function command.verifyInstaller(path, version, arch, sha256)
+    local bits = ({ amd64 = "64-bit", arm64 = "ARM64", ["386"] = "32-bit" })[arch]
+    assert(bits ~= nil, "unknown installer architecture: " .. tostring(arch))
+    local values = "$path = "
+        .. literal(path)
+        .. "; $product = "
+        .. literal("Python " .. version)
+        .. "; $bits = "
+        .. literal(bits)
+        .. "; $sha256 = "
+        .. literal(sha256 or "")
+        .. ";"
+    -- vfox started from PowerShell 7 passes on a PSModulePath whose Security module Windows
+    -- PowerShell 5.1 cannot load, so only the modules of the running PowerShell are used.
+    -- The subject is matched from its start: CN, at most one plain OU, then O. .NET quotes
+    -- values that contain separators, so no other field can imitate this prefix.
+    -- An EXE names itself in its version resource, "Python 3.12.10 (64-bit)". An MSI does so in
+    -- its summary: property 3 is the subject, "Python 2.7.18 (64-bit)" or, for 32-bit and some
+    -- early releases, "Python 2.7.18", and property 7 starts with the platform.
+    return powershell(values .. [[
+try {
+    $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules');
+    if ($sha256) {
+        $actual = (Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash;
+        if ($actual -ne $sha256) {
+            throw ('SHA-256 is ' + $actual);
+        }
+        exit 0;
+    }
+    $signature = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $path;
+    $status = [string]$signature.Status;
+    $subject = [string]$signature.SignerCertificate.Subject;
+    if ($status -cne 'Valid') {
+        throw ('signature status ' + $status + ': ' + $signature.StatusMessage);
+    }
+    if ($subject -cnotmatch '^CN=Python Software Foundation, (OU=[^",=+]+, )?O=Python Software Foundation, ') {
+        throw ('unexpected signer: ' + $subject);
+    }
+    if ([IO.Path]::GetExtension($path) -eq '.msi') {
+        $get = [Reflection.BindingFlags]::GetProperty;
+        $installer = New-Object -ComObject WindowsInstaller.Installer;
+        $summary = [__ComObject].InvokeMember('SummaryInformation', $get, $null, $installer, @($path, 0));
+        $title = [string][__ComObject].InvokeMember('Property', $get, $null, $summary, @(3));
+        $platform = ([string][__ComObject].InvokeMember('Property', $get, $null, $summary, @(7))).Split(';')[0];
+        $names = @{ 'x64' = '64-bit'; 'Intel' = '32-bit' };
+        $found = ($title -creplace ' \(64[- ]bit\)$', '') + ' (' + $names[$platform] + ')';
+    } else {
+        $found = [string][Diagnostics.FileVersionInfo]::GetVersionInfo($path).ProductName;
+    }
+    $expected = $product + ' (' + $bits + ')';
+    if ($found -cne $expected) {
+        throw ('expected ' + $expected + ', the file is ' + $found);
+    }
+} catch {
+    Write-Output ('Installer check failed: ' + $_.Exception.Message);
+    exit 1;
+}; exit 0]])
+end
+
 function command.files(path)
     return powershell(
         "Get-ChildItem -LiteralPath " .. literal(path) .. " -Filter '*.msi' -File | ForEach-Object { $_.Name }"
