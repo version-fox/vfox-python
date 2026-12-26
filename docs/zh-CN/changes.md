@@ -7,6 +7,8 @@
 - Windows 上，python.org 安装包在解包或运行之前会先经过检查：必须带有 Python Software Foundation 的
   有效签名，并且版本和架构与请求的一致；2.5 到 2.5.2 没有签名的安装包则与固定的 SHA-256 比较。镜像提供
   其他文件时，安装现在会以 `Installer rejected` 失败。见[平台](platforms.md#windows)。
+- macOS 上，`vfox link --detect python` 现在只把 python.org 的 Python 列出一次，后缀为 `-pythonorg`，
+  不再另外列为 `-local` 或 `-system`。Intel Mac 上 Homebrew 的 Python 现在是 `-brew`，不再是 `-local`。
 
 ## 0.6.5
 

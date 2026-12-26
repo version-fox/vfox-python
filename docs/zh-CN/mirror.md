@@ -14,7 +14,8 @@ export VFOX_PYTHON_MIRROR=https://mirrors.huaweicloud.com/python/
 
 它会影响：
 
-- Windows 上从 `<镜像>/<版本>/python-<版本>-<架构>.exe`（或 MSI）下载安装包。文件必须是
+- Windows 上从 `<镜像>/<版本>/python-<版本>-<架构>.exe` 下载安装包；python.org
+  只发布 MSI 时，从 `<镜像>/<版本>/python-<版本>.<架构>.msi` 下载。文件必须是
   python.org 为该版本发布的那一个，见[安装包检查](platforms.md#windows)。重新打包或重新签名的
   安装包会让安装以 `Installer rejected` 停止。
 - Linux 和 macOS 上，插件通过 `PYTHON_BUILD_MIRROR_URL` 把镜像交给
@@ -24,22 +25,31 @@ export VFOX_PYTHON_MIRROR=https://mirrors.huaweicloud.com/python/
 版本列表仍来自 GitHub 上 pyenv 的定义或 python.org 的 Windows 发布页；镜像改变的是下载
 地址，不是有哪些版本。
 
-设置这个变量后，插件还会设置 `PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM=1`，
-因为镜像里的源码包不一定带 python-build 记录的校验和。只使用你信任的镜像。
+设置这个变量后，插件还会设置 `PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM=1`。
+它让 python-build 按相同路径从镜像下载 python.org 的地址。对 Linux 和 macOS 的
+源码构建，它不会跳过校验：python-build 仍会用 pyenv 定义里记录的校验和检查每个
+源码包，内容不一致时构建会因校验和不匹配而失败。
+
+Windows 上，插件在解包和运行下载的安装包之前不会校验它。只使用你信任的镜像。
 
 ### 镜像需要包含什么
+
+镜像必须按相同路径提供与 `https://www.python.org/ftp/python/` 相同的文件和内容：
 
 ```
 <镜像>/
   3.12.2/
-    Python-3.12.2.tar.xz
+    Python-3.12.2.tar.xz         # Windows 也需要
     Python-3.12.2.tar.bz2        # 只有 bz2 的版本
     python-3.12.2-amd64.exe      # Windows
-    python-3.12.2-amd64.msi      # 较老的 Windows 版本
+  3.4.4/
+    Python-3.4.4.tar.xz          # Windows 也需要
+    python-3.4.4.amd64.msi       # 只有 MSI 的 Windows 版本
 ```
 
 不是每个版本都有每个文件。`VFOX_PYTHON_MIRROR` 同时作用于源码和 Windows 安装
-包路径，所以两个平台都要用时，镜像要同时包含两类文件。
+包路径。只给 Linux 和 macOS 用的镜像只需要源码包。给 Windows 用的镜像两类文件
+都需要：`PreInstall` 会先查询源码包来确认版本已发布，然后才查找安装包。
 
 ## uv-build
 
