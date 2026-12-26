@@ -327,42 +327,64 @@ function extractBundlePackages(installerPath, scratchPath)
     if file == nil then
         error("cannot read the installer")
     end
-    local ranges = bundle.containers(file)
-    local uxPath = scratchPath .. "\\ux"
-    local packagesPath = scratchPath .. "\\packages"
-    runWindowsCommand(windowsCommand.makeDirectory(uxPath), "create " .. uxPath)
-    runWindowsCommand(windowsCommand.makeDirectory(packagesPath), "create " .. packagesPath)
+    local ok, err = pcall(function()
+        local ranges = bundle.containers(file)
+        local uxPath = scratchPath .. "\\ux"
+        local packagesPath = scratchPath .. "\\packages"
+        runWindowsCommand(windowsCommand.makeDirectory(uxPath), "create " .. uxPath)
+        runWindowsCommand(windowsCommand.makeDirectory(packagesPath), "create " .. packagesPath)
 
-    writeCabinet(file, ranges[0], scratchPath .. "\\ux.cab")
-    runWindowsCommand(windowsCommand.expand(scratchPath .. "\\ux.cab", uxPath), "unpack the UX cabinet")
-    local manifestFile = io.open(uxPath .. "\\0", "rb")
-    if manifestFile == nil then
-        error("the UX cabinet has no bundle manifest")
-    end
-    local manifest = bundle.parseManifest(manifestFile:read("*a"))
-    manifestFile:close()
+        writeCabinet(file, ranges[0], scratchPath .. "\\ux.cab")
+        runWindowsCommand(windowsCommand.expand(scratchPath .. "\\ux.cab", uxPath), "unpack the UX cabinet")
+        local manifestFile = io.open(uxPath .. "\\0", "rb")
+        if manifestFile == nil then
+            error("the UX cabinet has no bundle manifest")
+        end
+        local manifest
+        local manifestOk, manifestErr = pcall(function()
+            manifest = bundle.parseManifest(manifestFile:read("*a"))
+        end)
+        manifestFile:close()
+        if not manifestOk then
+            error(manifestErr, 0)
+        end
 
-    local packageRange = ranges[manifest.attachedIndex]
-    if packageRange == nil then
-        error("the bundle manifest names a container the installer does not have")
-    end
-    writeCabinet(file, packageRange, scratchPath .. "\\packages.cab")
-    file:close()
-    runWindowsCommand(windowsCommand.expand(scratchPath .. "\\packages.cab", packagesPath), "unpack the packages")
+        local packageRange = ranges[manifest.attachedIndex]
+        if packageRange == nil then
+            error("the bundle manifest names a container the installer does not have")
+        end
+        writeCabinet(file, packageRange, scratchPath .. "\\packages.cab")
+        file:close()
+        file = nil
+        runWindowsCommand(windowsCommand.expand(scratchPath .. "\\packages.cab", packagesPath), "unpack the packages")
 
-    local named = {}
-    for _, payload in ipairs(manifest.payloads) do
-        if payload.file ~= nil and payload.file:lower():match("%.msi$") and not named[payload.file] then
-            named[payload.file] = true
-            local renamed, renameErr =
-                os.rename(packagesPath .. "\\" .. payload.source, packagesPath .. "\\" .. payload.file)
-            if not renamed then
-                error("cannot name " .. payload.file .. ": " .. tostring(renameErr))
+        local named = {}
+        for _, payload in ipairs(manifest.payloads) do
+            if payload.file ~= nil and payload.file:lower():match("%.msi$") and not named[payload.file] then
+                named[payload.file] = true
+                local renamed, renameErr =
+                    os.rename(packagesPath .. "\\" .. payload.source, packagesPath .. "\\" .. payload.file)
+                if not renamed then
+                    error("cannot name " .. payload.file .. ": " .. tostring(renameErr))
+                end
             end
         end
+        if next(named) == nil then
+            error("the bundle manifest lists no MSI packages")
+        end
+    end)
+    if file ~= nil then
+        -- Close the installer on every failure path so the failed install can
+        -- remove the downloaded file. Keep the original error if closing fails too.
+        local closeOk, closeErr = pcall(function()
+            file:close()
+        end)
+        if ok and not closeOk then
+            error(closeErr, 0)
+        end
     end
-    if next(named) == nil then
-        error("the bundle manifest lists no MSI packages")
+    if not ok then
+        error(err, 0)
     end
 end
 
