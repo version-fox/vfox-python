@@ -49,10 +49,16 @@ local assetNames = {
         "graalpy-24.2.0-linux-aarch64.tar.gz",
         "graalpy-24.2.0-macos-amd64.tar.gz",
         "graalpy-24.2.0-macos-aarch64.tar.gz",
+        "graalpy-24.2.0-windows-amd64.zip",
     },
     -- 23.1 already has the current name. 22.2.0 has only its legacy name.
     ["graal-23.1.0"] = { "graalpy-23.1.0-linux-amd64.tar.gz" },
-    ["vm-22.2.0"] = { "graalpython-22.2.0-linux-amd64.tar.gz", "graalpython-22.2.0-macos-amd64.tar.gz" },
+    ["vm-22.2.0"] = {
+        "graalpython-22.2.0-linux-amd64.tar.gz",
+        "graalpython-22.2.0-macos-amd64.tar.gz",
+        -- Oracle has no such file. It pins that the Windows list skips a legacy name.
+        "graalpython-22.2.0-windows-amd64.zip",
+    },
     -- Oracle stopped publishing macos-amd64 archives with 25.0.2.
     ["graal-25.0.2"] = {
         "graalpy-25.0.2-linux-amd64.tar.gz",
@@ -143,6 +149,50 @@ local function assertUnchecked(label, requests)
     )
 end
 assertUnchecked("HTTP 403", 1)
+
+-- Leaving names out does not move the ones that stay. mambaforge-23.1.0-0 and
+-- graalpy-23.1.0 compare as equal, so a sort of the shorter list can swap them.
+local function listedOrder(arch)
+    RUNTIME.archType = arch
+    local names = {}
+    for _, item in ipairs(plugin:Available({})) do
+        if not item.version:find("^graalpython%-") then
+            table.insert(names, item.version)
+        end
+    end
+    return table.concat(names, " ")
+end
+local shortNames = pyenvNames
+pyenvNames = {
+    "graalpy-23.0.0",
+    "graalpy-23.1.0",
+    "graalpy-23.1.2",
+    "graalpy-24.1.2",
+    "graalpy-24.2.0",
+    "graalpy-24.2.1",
+    "graalpython-20.1.0",
+    "graalpython-20.2.0",
+    "graalpython-20.3.0",
+    "graalpython-21.0.0",
+    "graalpython-21.1.0",
+    "graalpython-21.2.0",
+    "graalpython-21.3.0",
+    "graalpython-22.0.0",
+    "graalpython-22.1.0",
+    "graalpython-22.2.0",
+    "mambaforge-23.1.0-0",
+    "mambaforge-23.1.0-1",
+    "mambaforge-23.1.0-2",
+    "mambaforge-23.1.0-3",
+    "mambaforge-23.1.0-4",
+    "mambaforge-23.10.0-0",
+    "mambaforge-24.1.2-0",
+}
+RUNTIME.osType = "linux"
+local fullOrder, shorterOrder = listedOrder("amd64"), listedOrder("arm64")
+assert(fullOrder == shorterOrder, "order changed from " .. fullOrder .. " to " .. shorterOrder)
+pyenvNames = shortNames
+
 state.status, state.releases = 200, {}
 assertUnchecked("no releases", 1)
 state.releases = { { tag_name = "other", assets = { { name = "other.zip", browser_download_url = base .. "o.zip" } } } }
@@ -191,9 +241,9 @@ assertListed("linux", "armv7", "3.15.3 pypy3.11-7.3.20")
 assertListed("linux", "386", "3.15.3 pypy3.11-7.3.20")
 -- The Windows list comes from the archives, and a legacy 22.2.0 archive is not graalpy-22.2.0.
 RUNTIME.osType, RUNTIME.archType = "windows", "amd64"
-for _, item in ipairs(parseGraalPyWindowsVersions()) do
-    assert(not item.version:find("22.2.0", 1, true), item.version)
-end
+local windowsList = parseGraalPyWindowsVersions()
+assert(#windowsList == 1, "expected only graalpy-24.2.0, got " .. #windowsList .. " versions")
+assert(windowsList[1].version == "graalpy-24.2.0", windowsList[1].version)
 RUNTIME.osType, RUNTIME.archType = "linux", "amd64"
 
 local ok, err = pcall(function()

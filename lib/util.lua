@@ -2376,10 +2376,12 @@ function parseVersionFromPyenv()
         end
     end
 
-    namedVersions = installableNames(namedVersions)
     table.sort(namedVersions, function(a, b)
         return compare_versions(a, b) > 0
     end)
+    -- After the sort: compare_versions is not a consistent order across distributions, so
+    -- leaving names out first would move the ones that stay.
+    namedVersions = installableNames(namedVersions)
 
     result = sortNewestFirst(releases)
     for _, version in ipairs(namedVersions) do
