@@ -149,6 +149,11 @@ CPython 来自 python.org。当 python.org 为该架构提供 **EXE** 安装包�
 | 3.12.10 | `python-3.12.10-amd64.exe`，没有 MSI | EXE |
 | 2.7.18 | `python-2.7.18.amd64.msi`，没有 EXE | MSI |
 
+在解包或运行之前，插件会检查下载的安装包，从镜像下载时也一样。文件必须带有 Python Software
+Foundation 的有效 Authenticode 签名，并且其中记录的版本和架构必须与请求的一致，所以旧版本的已签名
+安装包也会被拒绝。python.org 从未给 2.5、2.5.1 和 2.5.2 的安装包签名，插件改为把它们的 SHA-256
+与固定的值比较。没有通过检查的文件会被删除，安装以 `Installer rejected` 停止。
+
 - **EXE：** 这个文件是一个捆绑包。插件用 `expand.exe` 从捆绑包里解出其中的 MSI，删除
   `launcher.msi`、`path.msi`、`appendpath.msi` 和 `pip.msi`，再用
   `msiexec /quiet /a <msi> TargetDir=<目录>` 把其余的 MSI 安装进 `python-<版本>` 目录，然后删除临时目录，最后运行

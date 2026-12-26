@@ -12,15 +12,26 @@
 -- See the License for the specific language governing permissions and
 -- limitations under the License.
 
--- A python.org installer must have a valid signature by the Python Software Foundation before
--- the plugin unpacks or runs it, on the EXE and the MSI route (issue #85).
+-- A python.org installer must be confirmed as the published file for the requested version
+-- before the plugin unpacks or runs it, on the EXE and the MSI route (issue #85). The check
+-- itself needs Windows: tests/windows_installer_check.lua runs it on real files in CI.
 local test = require("vfox.test")
 
 local base = "https://www.python.org/ftp/python/"
 local routes = {
-    { version = "3.12.10", url = base .. "3.12.10/python-3.12.10-amd64.exe" },
-    { version = "3.4.4", url = base .. "3.4.4/python-3.4.4.amd64.msi" },
+    { version = "3.12.10", arch = "amd64", url = base .. "3.12.10/python-3.12.10-amd64.exe" },
+    { version = "3.12.10", arch = "arm64", url = base .. "3.12.10/python-3.12.10-arm64.exe" },
+    { version = "3.12.10", arch = "386", url = base .. "3.12.10/python-3.12.10.exe" },
+    { version = "3.4.4", arch = "amd64", url = base .. "3.4.4/python-3.4.4.amd64.msi" },
+    { version = "3.4.4", arch = "386", url = base .. "3.4.4/python-3.4.4.msi" },
 }
+-- The releases python.org never signed are compared with a pinned SHA-256.
+for _, version in ipairs({ "2.5", "2.5.1", "2.5.2" }) do
+    for arch, suffix in pairs({ amd64 = ".amd64.msi", ["386"] = ".msi" }) do
+        local url = base .. version .. "/python-" .. version .. suffix
+        routes[#routes + 1] = { version = version, arch = arch, url = url, pinned = true }
+    end
+end
 local published = {}
 for _, route in ipairs(routes) do
     published[route.url] = true
@@ -38,10 +49,10 @@ local http = require("http")
 local windowsCommand = require("windows_command")
 
 -- The script itself, decoded from -EncodedCommand (UTF-16LE in base64). PowerShell does not run
--- here, so every condition that rejects a file is pinned as text.
+-- here. This pins the values it gets and the parts that no published file can put to the test.
 local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local function decodeBase64(value)
-    local result, accumulator, bits = {}, 0, 0
+    local chunks, result, accumulator, bits = {}, {}, 0, 0
     for char in value:gmatch("[^=]") do
         accumulator = accumulator * 64 + assert(alphabet:find(char, 1, true), "invalid base64") - 1
         bits = bits + 6
@@ -51,38 +62,36 @@ local function decodeBase64(value)
             result[#result + 1] = string.char(math.floor(accumulator / scale))
             accumulator = accumulator % scale
         end
+        -- GopherLua runs out of registry space when one table holds a whole long script.
+        if #result >= 256 then
+            chunks[#chunks + 1] = table.concat(result)
+            result = {}
+        end
     end
-    return table.concat(result)
+    chunks[#chunks + 1] = table.concat(result)
+    return table.concat(chunks)
+end
+local function decodeScript(command)
+    return (decodeBase64(command:match("%-EncodedCommand ([A-Za-z0-9+/=]+)$")):gsub("%z", ""))
 end
 local checkedPath = "C:\\Users\\O'Brien [x]\\python.exe"
-local encoded = windowsCommand.verifySignature(checkedPath):match("%-EncodedCommand ([A-Za-z0-9+/=]+)$")
-local script = decodeBase64(encoded):gsub("%z", "")
-local position = 1
-for _, part in ipairs({
-    "$ErrorActionPreference = 'Stop'; ",
-    "try {",
-    -- Only the modules of the running PowerShell, before the cmdlet loads one.
-    "$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules');",
-    -- A literal path: -FilePath would read [x] as a wildcard.
-    "$signature = Microsoft.PowerShell.Security\\Get-AuthenticodeSignature -LiteralPath ",
-    "$status = [string]$signature.Status;",
-    "$subject = [string]$signature.SignerCertificate.Subject;",
-    "if ($status -cne 'Valid') {",
-    "throw ",
-    "if ($subject -cnotmatch '^CN=Python Software Foundation, (OU=[^\",=+]+, )?O=Python Software Foundation, ') {",
-    "throw ",
-    "} catch {",
-    "exit 1;",
-    "}; exit 0",
-}) do
-    local first, last = script:find(part, position, true)
-    assert(first, "missing or out of order: " .. part .. "\n" .. script)
-    position = last + 1
+for arch, bits in pairs({ amd64 = "64-bit", arm64 = "ARM64", ["386"] = "32-bit" }) do
+    local script = decodeScript(windowsCommand.verifyInstaller(checkedPath, "3.12.10", arch))
+    local values = {}
+    for value in script:gmatch("FromBase64String%('([A-Za-z0-9+/=]*)'%)") do
+        values[#values + 1] = decodeBase64(value)
+    end
+    assert(table.concat(values, "|") == checkedPath .. "|Python 3.12.10|" .. bits .. "|", table.concat(values, "|"))
+    for _, part in ipairs({
+        "$ErrorActionPreference = 'Stop'; ",
+        "$subject -cnotmatch '^CN=Python Software Foundation, (OU=[^\",=+]+, )?O=Python Software Foundation, '",
+        "$found -cne $expected",
+    }) do
+        assert(script:find(part, 1, true), "missing: " .. part .. "\n" .. script)
+    end
+    assert(script:sub(-9) == "}; exit 0", "nothing may follow the final exit: " .. script:sub(-40))
 end
-assert(position == #script + 1, "nothing may follow the final exit: " .. script:sub(position))
-local _, exits = script:gsub("exit %d", "")
-assert(exits == 2, "one exit for a rejected and one for an accepted file, got " .. exits)
-assert(decodeBase64(script:match("FromBase64String%('([A-Za-z0-9+/=]*)'%)")) == checkedPath, script)
+assert(not pcall(windowsCommand.verifyInstaller, checkedPath, "3.12.10", "mips"), "an unknown architecture")
 
 -- Each step only records its name, so the order of the steps is visible. The table is changed in
 -- place: GopherLua can detach a reassigned upvalue when an error unwinds.
@@ -92,8 +101,10 @@ http.download_file = function(_, target)
     state.downloaded = target
     return nil
 end
-windowsCommand.verifySignature = function(path)
+windowsCommand.verifyInstaller = function(path, version, arch, sha256)
     state.verified = path
+    state.request = version .. " " .. arch
+    state.sha256 = sha256
     return "verify"
 end
 windowsCommand.msi = function()
@@ -125,6 +136,8 @@ end
 local function install(route, answer, locked)
     state.steps, state.answer, state.locked = {}, answer, locked
     state.downloaded, state.verified, state.removed = nil, nil, nil
+    state.request, state.sha256 = nil, nil
+    RUNTIME.archType = route.arch
     local ok, err = pcall(windowsInstall, {
         sdkInfo = { python = { path = installPath, version = route.version } },
     })
@@ -132,6 +145,7 @@ local function install(route, answer, locked)
     return tostring(err)
 end
 
+local hashes = {}
 for _, route in ipairs(routes) do
     -- A rejected file, and a check that cannot run or gives an unknown answer.
     for _, answer in ipairs({ 1, -1, "raise", true, "0" }) do
@@ -151,7 +165,15 @@ for _, route in ipairs(routes) do
     err = install(route, 0)
     assert(not err:find("Installer rejected", 1, true), err)
     assert(state.steps[1] == "verify" and #state.steps > 1, table.concat(state.steps, ","))
+    assert(state.request == route.version .. " " .. route.arch, route.url .. ": " .. state.request)
+    if route.pinned then
+        assert(#state.sha256 == 64 and not state.sha256:find("[^0-9a-f]"), route.url)
+        assert(not hashes[state.sha256], "two files share a SHA-256: " .. route.url)
+        hashes[state.sha256] = true
+    else
+        assert(state.sha256 == nil, route.url .. " is signed and needs no pinned SHA-256")
+    end
 end
 
 os.execute, os.remove = realExecute, realRemove
-print("PASS: installers without a valid PSF signature are rejected before use")
+print("PASS: an installer that is not the published one is rejected before use")

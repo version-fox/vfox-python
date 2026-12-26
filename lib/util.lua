@@ -251,16 +251,31 @@ local function createPythonAliases(qInstallPath, version)
     end
 end
 
--- Stops the install, and deletes the download, unless the installer is signed by the Python
--- Software Foundation. The file may come from a mirror, and vfox has no checksum for it.
-local function verifyInstaller(installerPath)
-    print("Verifying installer signature...")
-    local ok, exitCode = pcall(os.execute, windowsCommand.verifySignature(installerPath))
+-- python.org never signed the installers of these three releases. The values are the SHA-256 of
+-- the files it publishes, whose MD5 is the one on the release pages.
+local UNSIGNED_INSTALLERS = {
+    ["python-2.5.msi"] = "a229aad91b0db396222d255f07312483d904aa3155c249a39152489d29158084",
+    ["python-2.5.amd64.msi"] = "3619c635ebd56461696cc5e3dfaa26617cae20a2fa8af026dbafe3f5e7e66ea7",
+    ["python-2.5.1.msi"] = "02cdb49aae617b87ebe17f7c56d7644a132ea1ea6f190474d5fc5e99947713c5",
+    ["python-2.5.1.amd64.msi"] = "1575f0c7d4cbe47e9fc5840e9ade4992d76d1de36ef8e9ecb566e26911d1f6b3",
+    ["python-2.5.2.msi"] = "ce1ce6ff8d382497dc32cc47fe109c37844fe7c1c2a3d55f140d84a308c34cc1",
+    ["python-2.5.2.amd64.msi"] = "72ef962efd02b177763228f9eea12e0ff61314555b0b35703e6312108b9cb082",
+}
+
+-- Stops the install, and deletes the download, unless the file is the installer python.org
+-- publishes for this version. The file may come from a mirror, and vfox has no checksum for it.
+local function verifyInstaller(installerPath, version, filename)
+    print("Verifying installer...")
+    local arch = filename:match("[.-](amd64)%.%a+$") or filename:match("[.-](arm64)%.%a+$") or "386"
+    local command = windowsCommand.verifyInstaller(installerPath, version, arch, UNSIGNED_INSTALLERS[filename])
+    local ok, exitCode = pcall(os.execute, command)
     if ok and exitCode == 0 then
         return
     end
-    local message = "Installer rejected: no valid Python Software Foundation signature could be confirmed for "
+    local message = "Installer rejected: "
         .. installerPath
+        .. " could not be confirmed as the installer python.org publishes for Python "
+        .. version
     local removed, removeErr = os.remove(installerPath)
     if not removed then
         message = message .. ". The file could not be deleted, do not run it: " .. tostring(removeErr)
@@ -287,7 +302,7 @@ function windowsInstallMsi(path, url, version, filename)
     if err ~= nil then
         error("Downloading installer failed")
     end
-    verifyInstaller(qInstallFile)
+    verifyInstaller(qInstallFile, version, filename)
 
     -- Install msi
     print("Installing python...")
@@ -401,7 +416,7 @@ function windowsInstallExe(path, url, version, filename)
     if err ~= nil then
         error("Downloading installer failed")
     end
-    verifyInstaller(qInstallFile)
+    verifyInstaller(qInstallFile, version, filename)
 
     -- Packages: the bundle keeps its MSI packages in a cabinet inside the installer. expand.exe,
     -- which ships with Windows, unpacks it, so the plugin bundles no extraction tool. The

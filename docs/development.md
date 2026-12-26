@@ -22,6 +22,7 @@ lib/python_version.lua          version parsing and installed-name matching
 lib/detect_python.lua           the Detect hook's sources and filtering
 tests/*_test.lua                offline hook tests, run by vfox plugin test
 tests/windows_install_layouts.lua  the Windows command paths, with stubbed processes
+tests/windows_installer_check.lua  the installer check on real files, on Windows only
 tests/e2e/                      Go end-to-end suites for Linux and Windows; see e2e.md
 tests/fixtures/                 .python-version files used by the legacy-file test
 .github/workflows/              test, lint, license, e2e and publish
@@ -271,7 +272,9 @@ local versions = plugin:Available({})
 `tests/windows_install_layouts.lua` is run by GopherLua instead, because it
 executes the real shell scripts in `PostInstall` against stubbed process calls.
 It checks native argument encoding, MSI target quoting, the `%` junction,
-exit-code propagation and every failure path.
+exit-code propagation and every failure path. `tests/windows_installer_check.lua` runs
+the check of python.org installers on genuine, changed and foreign files, so it needs
+Windows; `test.yml` downloads the files and passes their directory in `INSTALLER_DIR`.
 
 The E2E suite lives in `tests/e2e` and is written in Go. The Linux package
 installs CPython from source (`VFOX_PYTHON_USE_UV_BUILD=0`), through the mirror, through uv-build and GraalPy,
@@ -327,8 +330,9 @@ is missing.
   vfox 1.1.0 (checksum-pinned), the GopherLua layouts on Linux, and a real
   install of CPython 3.14.5 through the EXE installer on Windows, with paths full
   of spaces and shell characters, driven by the released vfox 1.0.12. On Windows it
-  also searches through a closed proxy with `VFOX_PYTHON_USE_UV_BUILD=1`, and checks
-  that the index retries wait and then fail after three attempts.
+  also runs the installer check on genuine, changed and foreign files, searches through
+  a closed proxy with `VFOX_PYTHON_USE_UV_BUILD=1`, and checks that the index retries
+  wait and then fail after three attempts.
 - `lint.yml` runs StyLua, LuaLS and actionlint. Its `docs` job runs
   `.github/scripts/check_docs_parity.py`. That check compares the structure of the
   Chinese pages with the English ones, not their sentences: page pairs, `VFOX_*`

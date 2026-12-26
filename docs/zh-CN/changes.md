@@ -2,6 +2,12 @@
 
 [中文](changes.md) | [English](../changes.md)
 
+## 未发布
+
+- Windows 上，python.org 安装包在解包或运行之前会先经过检查：必须带有 Python Software Foundation 的
+  有效签名，并且版本和架构与请求的一致；2.5 到 2.5.2 没有签名的安装包则与固定的 SHA-256 比较。镜像提供
+  其他文件时，安装现在会以 `Installer rejected` 失败。见[平台](platforms.md#windows)。
+
 ## 0.6.5
 
 - 加固版本与安装边界：`latest` 不再选中预发布版或命名实现；GraalPy 与链接安装按真实发布版本排序；uv/asdf 平台后缀不会泄漏进 `.python-version` 请求；精确源码安装会读取最新 pyenv tag。uv-build 的嵌套安装目录现在会正确加入 `PATH`，`PreUse` 会拒绝缺少 `bin/python` 的损坏安装，Unix 构建和诊断命令会引用含空格或 shell 字符的路径。

@@ -155,18 +155,42 @@ try {
     )
 end
 
--- Exits with 0 only when the file has a valid Authenticode signature by the Python Software
--- Foundation. Anything else, including a check that cannot run, prints the reason and exits
--- with 1.
-function command.verifySignature(path)
+-- Exits with 0 only when the file is the python.org installer of this version and architecture
+-- ("amd64", "arm64" or "386"). Anything else, including a check that cannot run, prints the
+-- reason and exits with 1. The file needs a valid Authenticode signature by the Python Software
+-- Foundation, and the signed content must name the version and architecture, because an older
+-- installer is signed as well. For the few files that were never signed, sha256 is compared
+-- instead.
+function command.verifyInstaller(path, version, arch, sha256)
+    local bits = ({ amd64 = "64-bit", arm64 = "ARM64", ["386"] = "32-bit" })[arch]
+    assert(bits ~= nil, "unknown installer architecture: " .. tostring(arch))
+    local values = "$path = "
+        .. literal(path)
+        .. "; $product = "
+        .. literal("Python " .. version)
+        .. "; $bits = "
+        .. literal(bits)
+        .. "; $sha256 = "
+        .. literal(sha256 or "")
+        .. ";"
     -- vfox started from PowerShell 7 passes on a PSModulePath whose Security module Windows
     -- PowerShell 5.1 cannot load, so only the modules of the running PowerShell are used.
     -- The subject is matched from its start: CN, at most one plain OU, then O. .NET quotes
     -- values that contain separators, so no other field can imitate this prefix.
-    return powershell([[
+    -- An EXE names itself in its version resource, "Python 3.12.10 (64-bit)". An MSI does so in
+    -- its summary: property 3 is the subject, "Python 2.7.18 (64-bit)" or, for 32-bit and some
+    -- early releases, "Python 2.7.18", and property 7 starts with the platform.
+    return powershell(values .. [[
 try {
     $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules');
-    $signature = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath ]] .. literal(path) .. [[;
+    if ($sha256) {
+        $actual = (Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash;
+        if ($actual -ne $sha256) {
+            throw ('SHA-256 is ' + $actual);
+        }
+        exit 0;
+    }
+    $signature = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $path;
     $status = [string]$signature.Status;
     $subject = [string]$signature.SignerCertificate.Subject;
     if ($status -cne 'Valid') {
@@ -175,8 +199,23 @@ try {
     if ($subject -cnotmatch '^CN=Python Software Foundation, (OU=[^",=+]+, )?O=Python Software Foundation, ') {
         throw ('unexpected signer: ' + $subject);
     }
+    if ([IO.Path]::GetExtension($path) -eq '.msi') {
+        $get = [Reflection.BindingFlags]::GetProperty;
+        $installer = New-Object -ComObject WindowsInstaller.Installer;
+        $summary = [__ComObject].InvokeMember('SummaryInformation', $get, $null, $installer, @($path, 0));
+        $title = [string][__ComObject].InvokeMember('Property', $get, $null, $summary, @(3));
+        $platform = ([string][__ComObject].InvokeMember('Property', $get, $null, $summary, @(7))).Split(';')[0];
+        $names = @{ 'x64' = '64-bit'; 'Intel' = '32-bit' };
+        $found = ($title -creplace ' \(64[- ]bit\)$', '') + ' (' + $names[$platform] + ')';
+    } else {
+        $found = [string][Diagnostics.FileVersionInfo]::GetVersionInfo($path).ProductName;
+    }
+    $expected = $product + ' (' + $bits + ')';
+    if ($found -cne $expected) {
+        throw ('expected ' + $expected + ', the file is ' + $found);
+    }
 } catch {
-    Write-Output ('Signature check failed: ' + $_.Exception.Message);
+    Write-Output ('Installer check failed: ' + $_.Exception.Message);
     exit 1;
 }; exit 0]])
 end
