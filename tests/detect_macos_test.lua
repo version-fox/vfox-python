@@ -135,4 +135,18 @@ assert(found[1].version == "3.13.1-local", found[1].version)
 assert(found[1].path == "/usr/local", found[1].path)
 assert(found[1].note == "installed under /usr/local", found[1].note)
 
+-- Only Homebrew's own directories under /usr/local count: another tool in
+-- /usr/local/opt is -local, and a copy of a Homebrew tree elsewhere is not -brew.
+for prefix, version in pairs({
+    ["/usr/local/opt/mytool"] = "3.13.1-local",
+    ["/opt/backup/usr/local/Cellar/python@3.13/3.13.1"] = "3.13.1-opt",
+    ["/opt/backup/usr/local/opt/python@3.13"] = "3.13.1-opt",
+}) do
+    reset()
+    install("/usr/local/bin/python3", "3.13.1", prefix)
+    found = detect.find_all()
+    assert(#found == 1, prefix .. ": " .. tostring(#found))
+    assert(found[1].version == version, prefix .. ": " .. found[1].version)
+end
+
 print("PASS: macOS Detect dedupes the python.org framework and names Intel Homebrew as brew")
