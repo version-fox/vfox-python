@@ -68,7 +68,7 @@ end
 local package = plugin:PreInstall({ version = "graalpy-24.2.0" })
 assert(package.url == assets[1].browser_download_url, package.url)
 assert(package.sha256 == string.rep("b", 64), tostring(package.sha256))
-assert(package.note == "GraalPy", tostring(package.note))
+assert(package.note == "GraalPy: graalpy-24.2.0", tostring(package.note))
 
 local legacy = plugin:PreInstall({ version = "graalpython-20.3.0" })
 assert(legacy.version == "graalpython-20.3.0", legacy.version)
