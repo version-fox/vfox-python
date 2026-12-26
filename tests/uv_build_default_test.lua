@@ -130,6 +130,24 @@ local function reset()
     state.requests = {}
 end
 
+local function capturePrint(fn)
+    local oldPrint = print
+    local lines = {}
+    print = function(...)
+        local parts = {}
+        for i = 1, select("#", ...) do
+            parts[#parts + 1] = tostring(select(i, ...))
+        end
+        lines[#lines + 1] = table.concat(parts, " ")
+    end
+    local ok, result = pcall(fn)
+    print = oldPrint
+    if not ok then
+        error(result)
+    end
+    return result, table.concat(lines, "\n")
+end
+
 -- A source install returns no archive. The test harness reports the missing URL
 -- as an empty string, and vfox treats an empty URL the same way.
 local function isSource(package)
@@ -185,9 +203,26 @@ assert(uvRequests() == 2, "a partial request reads the index to resolve, then fo
 package = plugin:PreInstall({ version = "3.13t" })
 assert(package.version == "3.13.18t" and package.sha256 == string.rep("3", 64), tostring(package.version))
 
--- The exact pyenv-only patch has no archive, so it is built from source.
-package = plugin:PreInstall({ version = "3.13.19" })
+-- The exact pyenv-only patch has no archive, so it is built from source,
+-- and the message names the version instead of blaming the platform.
+local printed
+package, printed = capturePrint(function()
+    return plugin:PreInstall({ version = "3.13.19" })
+end)
 assert(package.version == "3.13.19" and isSource(package), tostring(package.version))
+assert(printed:find("uv-build has no 3.13.19 archive for linux/x86_64/gnu", 1, true), printed)
+assert(not printed:find("uv-build has no build for linux/x86_64/gnu", 1, true), printed)
+
+-- A platform with no uv-build archives at all still blames the platform, not the version.
+env = { VFOX_PYTHON_UV_LIBC = "musl" }
+reset()
+package, printed = capturePrint(function()
+    return plugin:PreInstall({ version = "3.12.16" })
+end)
+env = { VFOX_PYTHON_UV_LIBC = "gnu" }
+assert(isSource(package), "a platform without archives falls back to source")
+assert(printed:find("uv-build has no build for linux/x86_64/musl", 1, true), printed)
+assert(not printed:find("3.12.16 archive", 1, true), printed)
 
 -- A line the index does not list resolves in the pyenv list, and is built from source.
 package = plugin:PreInstall({ version = "2" })

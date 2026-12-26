@@ -1282,7 +1282,18 @@ local function findAutoUvBuild(version)
     end
     local selectedBuild = selectUvBuild(builds, version)
     if selectedBuild == nil then
-        return nil, "uv-build has no build for " .. osType .. "/" .. archType .. "/" .. libc
+        local hasPlatformBuild = false
+        for _, build in ipairs(builds) do
+            if isSupportedUvBuild(build) then
+                hasPlatformBuild = true
+                break
+            end
+        end
+        local platform = osType .. "/" .. archType .. "/" .. libc
+        if hasPlatformBuild then
+            return nil, "uv-build has no " .. version .. " archive for " .. platform
+        end
+        return nil, "uv-build has no build for " .. platform
     end
     return selectedBuild
 end
@@ -1832,6 +1843,43 @@ local function uvBuildRejectUnpackedArchive(path, version)
     end
 end
 
+--- Whether the cloned python-build lists a definition for version. A failed
+--- listing is reported separately, so it is not mistaken for an unknown version.
+local function pythonBuildListsVersion(pythonBuildPath, version)
+    local handle, openErr = io.popen(shellQuote(pythonBuildPath) .. " --definitions 2>/dev/null")
+    if not handle then
+        return nil, openErr
+    end
+    local listed = false
+    local readOk, readErr = pcall(function()
+        while true do
+            local line, lineErr = handle:read("*l")
+            if line == nil then
+                if lineErr ~= nil then
+                    error(lineErr)
+                end
+                break
+            end
+            if line == version then
+                listed = true
+            end
+        end
+    end)
+    local closeOk, exitCode = pcall(function()
+        return handle:close()
+    end)
+    if not readOk then
+        return nil, readErr
+    end
+    if not closeOk then
+        return nil, exitCode
+    end
+    if exitCode ~= true and exitCode ~= 0 then
+        return nil, "exit code " .. tostring(exitCode)
+    end
+    return listed
+end
+
 function linuxCompile(ctx)
     local sdkInfo = ctx.sdkInfo["python"]
     local path = sdkInfo.path
@@ -1855,6 +1903,17 @@ function linuxCompile(ctx)
         error("git clone failed")
     end
     local pyenv_build_path = dest_pyenv_path .. "/plugins/python-build/bin/python-build"
+    local listed, listErr = pythonBuildListsVersion(pyenv_build_path, version)
+    if listed == nil then
+        error("could not read python-build's version list: " .. tostring(listErr))
+    end
+    if not listed then
+        error(
+            "Python "
+                .. version
+                .. " is not a version python-build can build. Run `vfox search python` to list the available versions."
+        )
+    end
     print("Building python ...")
     status = os.execute(shellQuote(pyenv_build_path) .. " " .. shellQuote(version) .. " " .. shellQuote(path))
     if status ~= 0 then
