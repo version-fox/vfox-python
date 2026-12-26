@@ -6,6 +6,9 @@
 
 - Linux 上，安装后和 `vfox use` 时的 shebang 修复重新生效。GNU find 不接受原来的 `-perm +111`，
   所以之前检查了 0 个文件。现在用 `find -perm -100` 列出脚本；`find` 失败时，警告里会带上它自己的错误信息。
+- 版本列表现在会把尚未有正式版的预发布版或自由线程版排在所有正式版之后。vfox 在运行 PreInstall
+  之前就按第一条解析 `@latest`，因此 `vfox install python@latest` 现在会安装最新的标准正式版，
+  而不是更新的预发布版（如 `3.16.0a3`）。
 - macOS 上，`vfox link --detect python` 现在只把 python.org 的 Python 列出一次，后缀为 `-pythonorg`，
   不再另外列为 `-local` 或 `-system`。Intel Mac 上 Homebrew 的 Python 现在是 `-brew`，不再是 `-local`。
 

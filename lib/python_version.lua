@@ -124,10 +124,10 @@ function python_version.parse_request(text)
     return value
 end
 
---- Finds the installed name a request selects. The exact name wins. A release
---- line such as "3.13" is resolved as find_release resolves it for vfox use, so
---- it never selects a free-threaded or pre-release name. Any other request is
---- matched as a prefix, so an exact version such as "3.12.8" still selects a
+--- Finds the installed name a request selects. A release line such as "3.13" is
+--- resolved as find_release resolves it for vfox use, so it never selects a
+--- free-threaded or pre-release name, and an installed "2.7" loses to "2.7.18".
+--- For any other request the exact name wins, and otherwise it is matched as a prefix, so an exact version such as "3.12.8" still selects a
 --- linked "3.12.8-system". A request of "system" takes the newest regular
 --- CPython install with a -system suffix. When two names share a version, a bare install comes before a
 --- source-suffixed one. Otherwise the name that sorts first wins, so the result
@@ -147,12 +147,12 @@ function python_version.find_installed(installed, request)
         return python_version.newest(systems)
     end
 
-    if installed[request] then
-        return request
-    end
-
     if python_version.is_partial(request) then
         return python_version.find_release(installed, request)
+    end
+
+    if installed[request] then
+        return request
     end
 
     local best, best_rank
@@ -275,16 +275,20 @@ end
 ---   3.16 selects nothing when only the pre-release 3.16.0a2 exists
 ---   3.1 selects nothing: the request must end at a dot, so 3.10 does not match
 ---
---- An exact name returns itself. A partial request that matches nothing returns
---- nil, and the caller keeps the request so the error names what was asked for.
+--- A listed bare release line, such as python.org's python-2.7.msi, is a
+--- candidate for a partial request but loses to any X.Y.Z of the same line.
+---
+--- A non-partial exact name returns itself. A partial request that matches
+--- nothing returns nil, and the caller keeps the request so the error names
+--- what was asked for.
 function python_version.find_release(names, request)
     if type(request) ~= "string" or request == "" then
         return nil
     end
-    if names[request] then
-        return request
-    end
     if not python_version.is_partial(request) then
+        if names[request] then
+            return request
+        end
         return nil
     end
 
@@ -293,8 +297,9 @@ function python_version.find_release(names, request)
     for name in pairs(names) do
         local release, free, pre = releaseOf(name)
         local prefix = release:sub(1, #wantRelease) == wantRelease
-        local boundary = release:sub(#wantRelease + 1, #wantRelease + 1) == "."
-        if prefix and boundary and free == wantFree and not pre and beats(name, best) then
+        local boundary = release:sub(#wantRelease + 1, #wantRelease + 1)
+        local sameLine = prefix and (boundary == "." or release == wantRelease)
+        if sameLine and free == wantFree and not pre and beats(name, best) then
             best = name
         end
     end
@@ -354,6 +359,40 @@ function python_version.newer_first(a, b)
         return rankA > rankB
     end
     return a > b
+end
+
+--- Orders CPython entries ({ version = ... }) for Available. The order is
+--- newer_first, except that a pre-release or free-threaded build whose final
+--- release is not listed goes after every final release. A free-threaded build
+--- or pre-release with a listed final release stays next to it, below the final
+--- release. vfox takes the first entry of Available as `latest`, before
+--- PreInstall runs, so the first entry must be a standard release whenever the
+--- list has one. Snapshots stay after every release.
+function python_version.order_available(entries)
+    local finals = {}
+    for _, entry in ipairs(entries) do
+        local name = entry.version
+        if python_version.is_plain(name) and not isSnapshot(name) then
+            finals[numberPart(name)] = true
+        end
+    end
+    local function deferred(name)
+        if isSnapshot(name) then
+            return true
+        end
+        if python_version.is_plain(name) then
+            return false
+        end
+        return not finals[numberPart(name)]
+    end
+    table.sort(entries, function(left, right)
+        local leftDeferred, rightDeferred = deferred(left.version), deferred(right.version)
+        if leftDeferred ~= rightDeferred then
+            return rightDeferred
+        end
+        return python_version.newer_first(left.version, right.version)
+    end)
+    return entries
 end
 
 return python_version

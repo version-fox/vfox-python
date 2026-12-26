@@ -87,6 +87,45 @@ for _, case in ipairs(cases) do
     assert(got == case[2], case[1] .. " selected " .. tostring(got) .. ", want " .. tostring(case[2]))
 end
 
+-- python.org listed the first installer of old lines without a patch number
+-- (python-2.7.amd64.msi), so those lines contain a bare X.Y name next to X.Y.Z
+-- releases. A partial request must still pick the newest patch release, and an
+-- exact X.Y.Z request must resolve as before.
+local bareLines = set({
+    "2.5",
+    "2.5.4",
+    "2.6",
+    "2.6.6",
+    "2.7",
+    "2.7.18",
+    "3.0",
+    "3.0.1",
+    "3.1",
+    "3.1.4",
+    "3.2",
+    "3.2.5",
+    "3.3.5",
+})
+local bareLineCases = {
+    { "2.5", "2.5.4" },
+    { "2.6", "2.6.6" },
+    { "2.7", "2.7.18" },
+    { "3.0", "3.0.1" },
+    { "3.1", "3.1.4" },
+    { "3.2", "3.2.5" },
+    { "3.3", "3.3.5" },
+    { "2.7.18", "2.7.18" }, -- an exact patch release still returns itself
+    { "2.7.0", nil }, -- an exact-looking missing release is not resolved
+}
+for _, case in ipairs(bareLineCases) do
+    local got = python_version.find_release(bareLines, case[1])
+    assert(got == case[2], case[1] .. " selected " .. tostring(got) .. ", want " .. tostring(case[2]))
+end
+assert(
+    python_version.find_release(set({ "2.7" }), "2.7") == "2.7",
+    "a bare X.Y still resolves when it is the only match"
+)
+
 -- A pyenv development snapshot such as 3.16-dev is a pre-release: a plain
 -- request skips it (with or without a source suffix), while naming it directly
 -- still resolves to it.
@@ -110,6 +149,24 @@ assert(python_version.find_installed(set({ "3.15.3", "3.16-dev" }), "3") == "3.1
 assert(python_version.find_installed(set({ "3.16-dev" }), "3.16-dev") == "3.16-dev")
 assert(python_version.find_installed(set({ "3.15.3-system", "3.16-dev-system" }), "system") == "3.15.3-system")
 assert(python_version.newest_installed({ "3.15.3", "3.16-dev" }) == "3.15.3")
+
+-- .python-version goes through find_installed and must agree with vfox use, which goes
+-- through find_release, when a bare X.Y is installed next to a patch release.
+for _, case in ipairs({
+    { { "2.7", "2.7.18" }, "2.7", "2.7.18" },
+    { { "3.12", "3.12.8" }, "3.12", "3.12.8" },
+    { { "2.7" }, "2.7", "2.7" },
+    { { "3.16-dev" }, "3.16", nil },
+}) do
+    local names = set(case[1])
+    for _, find in ipairs({ "find_installed", "find_release" }) do
+        local got = python_version[find](names, case[2])
+        assert(
+            got == case[3],
+            find .. " " .. case[2] .. " selected " .. tostring(got) .. ", want " .. tostring(case[3])
+        )
+    end
+end
 
 -- A source suffix is not part of the release. -opt does not make a name
 -- free-threaded, and -uv keeps a free-threaded release free-threaded.
