@@ -209,12 +209,16 @@ end
 --- whether it is a pre-release. The source suffix (-system, -opt, -uv, ...) is
 --- not part of the release, so it is removed first: "3.12.8-opt" is not
 --- free-threaded, and "3.13.1t-uv" is. "3.13.18t" is free-threaded; "3.16.0a2"
---- is a pre-release, recognised by a letter right after a digit.
+--- is a pre-release, recognised by a letter right after a digit, and a pyenv
+--- development snapshot ending in -dev (such as "3.16-dev" or "3.16t-dev",
+--- with or without a source suffix) counts as a pre-release too.
 local function releaseOf(name)
     local base = name:match("^[^-]+") or name
+    local suffix = name:sub(#base + 1)
     local free = base:sub(-1) == "t"
     local release = free and base:sub(1, -2) or base
-    return release, free, release:find("%d%a") ~= nil
+    local dev = suffix == "-dev" or suffix:sub(1, 5) == "-dev-"
+    return release, free, dev or release:find("%d%a") ~= nil
 end
 
 --- Whether a name is a regular CPython install: it starts with its release
