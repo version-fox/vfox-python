@@ -87,6 +87,45 @@ for _, case in ipairs(cases) do
     assert(got == case[2], case[1] .. " selected " .. tostring(got) .. ", want " .. tostring(case[2]))
 end
 
+-- python.org listed the first installer of old lines without a patch number
+-- (python-2.7.amd64.msi), so those lines contain a bare X.Y name next to X.Y.Z
+-- releases. A partial request must still pick the newest patch release, and an
+-- exact X.Y.Z request must resolve as before.
+local bareLines = set({
+    "2.5",
+    "2.5.4",
+    "2.6",
+    "2.6.6",
+    "2.7",
+    "2.7.18",
+    "3.0",
+    "3.0.1",
+    "3.1",
+    "3.1.4",
+    "3.2",
+    "3.2.5",
+    "3.3.5",
+})
+local bareLineCases = {
+    { "2.5", "2.5.4" },
+    { "2.6", "2.6.6" },
+    { "2.7", "2.7.18" },
+    { "3.0", "3.0.1" },
+    { "3.1", "3.1.4" },
+    { "3.2", "3.2.5" },
+    { "3.3", "3.3.5" },
+    { "2.7.18", "2.7.18" }, -- an exact patch release still returns itself
+    { "2.7.0", nil }, -- an exact-looking missing release is not resolved
+}
+for _, case in ipairs(bareLineCases) do
+    local got = python_version.find_release(bareLines, case[1])
+    assert(got == case[2], case[1] .. " selected " .. tostring(got) .. ", want " .. tostring(case[2]))
+end
+assert(
+    python_version.find_release(set({ "2.7" }), "2.7") == "2.7",
+    "a bare X.Y still resolves when it is the only match"
+)
+
 -- A source suffix is not part of the release. -opt does not make a name
 -- free-threaded, and -uv keeps a free-threaded release free-threaded.
 local linked = set({ "3.12.8-opt", "3.13.1t-uv", "3.14.0a4t-uv" })

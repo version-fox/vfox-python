@@ -271,16 +271,20 @@ end
 ---   3.16 selects nothing when only the pre-release 3.16.0a2 exists
 ---   3.1 selects nothing: the request must end at a dot, so 3.10 does not match
 ---
---- An exact name returns itself. A partial request that matches nothing returns
---- nil, and the caller keeps the request so the error names what was asked for.
+--- A listed bare release line, such as python.org's python-2.7.msi, is a
+--- candidate for a partial request but loses to any X.Y.Z of the same line.
+---
+--- A non-partial exact name returns itself. A partial request that matches
+--- nothing returns nil, and the caller keeps the request so the error names
+--- what was asked for.
 function python_version.find_release(names, request)
     if type(request) ~= "string" or request == "" then
         return nil
     end
-    if names[request] then
-        return request
-    end
     if not python_version.is_partial(request) then
+        if names[request] then
+            return request
+        end
         return nil
     end
 
@@ -289,8 +293,9 @@ function python_version.find_release(names, request)
     for name in pairs(names) do
         local release, free, pre = releaseOf(name)
         local prefix = release:sub(1, #wantRelease) == wantRelease
-        local boundary = release:sub(#wantRelease + 1, #wantRelease + 1) == "."
-        if prefix and boundary and free == wantFree and not pre and beats(name, best) then
+        local boundary = release:sub(#wantRelease + 1, #wantRelease + 1)
+        local sameLine = prefix and (boundary == "." or release == wantRelease)
+        if sameLine and free == wantFree and not pre and beats(name, best) then
             best = name
         end
     end
