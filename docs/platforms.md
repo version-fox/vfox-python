@@ -30,9 +30,9 @@ amd64.
 - **CPython source builds:** every CPython release in the pyenv list, including
   2.x, pre-releases and free-threaded versions whose name ends in `t`.
 - **GraalPy:** releases with an asset for the platform and architecture, from
-  GraalPy 22.3 onward. Linux and macOS use the version list pyenv provides;
-  Windows lists the releases that have a `windows-amd64` asset. Windows arm64
-  and 386 are not supported.
+  GraalPy 22.3 onward. Linux and macOS list the names pyenv has, without the ones
+  that have no asset for the platform; Windows lists the releases that have a
+  `windows-amd64` asset. Windows arm64 and 386 are not supported.
 - **Windows CPython installers:** stable releases with an EXE or MSI for the
   architecture. Source-only security releases are omitted, releases before 2.5
   are not listed, and pre-release installer names do not match the exact stable

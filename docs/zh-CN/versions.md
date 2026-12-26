@@ -40,7 +40,7 @@ vfox use python@3.12           # 已安装的 3.12.x 里最新的
 
 | 平台 | 来源 | 列出什么 |
 | --- | --- | --- |
-| Linux、macOS | GitHub 上 pyenv 的 python-build 定义；默认模式下还包括 uv-build 索引 | pyenv 收录的全部版本，包括 CPython、GraalPy、PyPy 和 Conda；默认模式下还包括只有 uv-build 列出的 CPython 版本 |
+| Linux、macOS | GitHub 上 pyenv 的 python-build 定义；默认模式下还包括 uv-build 索引 | pyenv 收录的全部版本，包括 CPython、PyPy 和 Conda，以及当前平台能安装的 GraalPy 版本；默认模式下还包括只有 uv-build 列出的 CPython 版本 |
 | Windows | python.org 下载页和 Oracle 的 GraalPy 发布 | 当前架构的稳定 CPython 安装包，以及 GraalPy 的 Windows amd64 版本 |
 | 任意平台，`VFOX_PYTHON_USE_UV_BUILD=1` | uv-build 索引 | 当前平台、架构和 libc 的 CPython 包 |
 

@@ -49,7 +49,7 @@ source, with a line saying so, when pyenv lists a newer one.
 
 | Platform | Source | What is listed |
 | --- | --- | --- |
-| Linux, macOS | pyenv's python-build definitions on GitHub; in the default mode also the uv-build index | every release pyenv knows, including CPython, GraalPy, PyPy and Conda; in the default mode also the CPython releases only uv-build lists |
+| Linux, macOS | pyenv's python-build definitions on GitHub; in the default mode also the uv-build index | every release pyenv knows, including CPython, PyPy and Conda, and the GraalPy releases that can be installed on the platform; in the default mode also the CPython releases only uv-build lists |
 | Windows | the python.org download page and Oracle's GraalPy releases | stable CPython installers for the running architecture, plus GraalPy amd64 releases |
 | any, `VFOX_PYTHON_USE_UV_BUILD=1` | the uv-build index | CPython archives for the platform, architecture and libc |
 

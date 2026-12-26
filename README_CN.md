@@ -48,8 +48,8 @@ vfox install python@graalpy-24.2.0
 
 | 平台 | 默认来源 | 版本范围 |
 | --- | --- | --- |
-| Linux | CPython 在 uv-build 索引列出该版本时用 uv-build 预编译包，否则用 pyenv 从源码编译；GraalPy 用 Oracle 压缩包 | pyenv 收录的全部版本，包括 GraalPy、PyPy 和 Conda，以及只有 uv-build 列出的 CPython 版本 |
-| macOS | CPython 在 uv-build 索引列出该版本时用 uv-build 预编译包，否则用 pyenv 从源码编译；GraalPy 用 Oracle 压缩包 | pyenv 收录的全部版本，包括 GraalPy、PyPy 和 Conda，以及只有 uv-build 列出的 CPython 版本 |
+| Linux | CPython 在 uv-build 索引列出该版本时用 uv-build 预编译包，否则用 pyenv 从源码编译；GraalPy 用 Oracle 压缩包 | pyenv 收录的全部版本，包括 PyPy 和 Conda，以及当前平台能安装的 GraalPy 版本和只有 uv-build 列出的 CPython 版本 |
+| macOS | CPython 在 uv-build 索引列出该版本时用 uv-build 预编译包，否则用 pyenv 从源码编译；GraalPy 用 Oracle 压缩包 | pyenv 收录的全部版本，包括 PyPy 和 Conda，以及当前平台能安装的 GraalPy 版本和只有 uv-build 列出的 CPython 版本 |
 | Windows | CPython 用 python.org 安装包；GraalPy 用 Oracle 压缩包 | 当前架构的稳定 CPython 安装包，以及 GraalPy 的 amd64 版本 |
 
 Windows 上，python.org 没有为仅提供源码的安全版本发布安装包，稳定的安装包名也

@@ -2,6 +2,12 @@
 
 [中文](changes.md) | [English](../changes.md)
 
+## 未发布
+
+- Linux 和 macOS 上，`vfox search python` 只列出当前平台能安装的 GraalPy 版本名。`graalpy-23.0.0`
+  现在可以安装，`graalpy-dev` 不再列出。这项检查会从 GitHub API 读取 GraalPy 发布列表，每次列出版本
+  多一个请求。见 [GraalPy](graalpy.md)。
+
 ## 0.6.5
 
 - 加固版本与安装边界：`latest` 不再选中预发布版或命名实现；GraalPy 与链接安装按真实发布版本排序；uv/asdf 平台后缀不会泄漏进 `.python-version` 请求；精确源码安装会读取最新 pyenv tag。uv-build 的嵌套安装目录现在会正确加入 `PATH`，`PreUse` 会拒绝缺少 `bin/python` 的损坏安装，Unix 构建和诊断命令会引用含空格或 shell 字符的路径。
