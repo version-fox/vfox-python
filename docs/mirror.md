@@ -15,7 +15,9 @@ export VFOX_PYTHON_MIRROR=https://mirrors.huaweicloud.com/python/
 What it changes:
 
 - On Windows, installers are downloaded from
-  `<mirror>/<version>/python-<version>-<arch>.exe` (or the MSI).
+  `<mirror>/<version>/python-<version>-<arch>.exe`, or from
+  `<mirror>/<version>/python-<version>.<arch>.msi` when python.org publishes
+  only an MSI.
 - On Linux and macOS, the plugin gives python-build the mirror through
   `PYTHON_BUILD_MIRROR_URL`, so the source archive comes from the mirror.
 - The `PreInstall` check for a source release asks the mirror, not python.org.
@@ -24,10 +26,17 @@ The version list still comes from pyenv's definitions on GitHub or the
 python.org Windows release page; a mirror changes downloads, not which versions exist.
 
 When the variable is set, the plugin also sets
-`PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM=1`, because a mirror's archive may not
-have python-build's recorded checksum. Only use a mirror you trust.
+`PYTHON_BUILD_MIRROR_URL_SKIP_CHECKSUM=1`. This makes python-build take
+python.org URLs from the mirror under the same path. It does not skip checksum
+verification: python-build still checks each source archive against the
+checksum recorded in pyenv's definition. The mirror must serve the same files
+as python.org, with the same bytes; a mirror that serves different bytes fails
+the build with a checksum mismatch.
 
 ### What the mirror needs
+
+The mirror must mirror the files and bytes of
+`https://www.python.org/ftp/python/` at the same paths:
 
 ```
 <mirror>/
@@ -35,7 +44,9 @@ have python-build's recorded checksum. Only use a mirror you trust.
     Python-3.12.2.tar.xz
     Python-3.12.2.tar.bz2        # when the release only has bz2
     python-3.12.2-amd64.exe      # Windows
-    python-3.12.2-amd64.msi      # older Windows releases
+  3.4.4/
+    Python-3.4.4.tar.xz
+    python-3.4.4.amd64.msi       # Windows releases that only have an MSI
 ```
 
 Not every version has every file. `VFOX_PYTHON_MIRROR` applies to both the
