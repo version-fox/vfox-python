@@ -111,10 +111,12 @@ looked up.
 
 ### PostInstall
 
-`ctx.rootPath` is the vfox home, and `ctx.sdkInfo["python"]` has the version
-directory (`path`) and name (`version`). For a copy made with
-`vfox install --as <name>`, `version` is that name, so the hook takes the Python
-version from `note` (`resolvedVersion`).
+`ctx.rootPath` is the version directory
+(`<vfox home>/cache/python/v-<version>`), and `ctx.sdkInfo["python"]` has the
+`python-<version>` directory inside it (`path`), where Python is installed, and
+the name (`version`). For a copy made with `vfox install --as <name>`, `version`
+is that name, so the hook takes the Python version from `note`
+(`resolvedVersion`).
 
 - On Linux and macOS, pyenv is cloned into `ctx.rootPath .. "/pyenv"` and
   `python-build <version> <path>` runs. The clone is removed afterwards.

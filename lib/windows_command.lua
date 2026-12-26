@@ -245,10 +245,17 @@ function command.removeTree(path)
     )
 end
 
--- Unpacks a cabinet into a folder with expand.exe, which ships with Windows. The argument is
--- passed as a value, so PowerShell does not expand the wildcard in -F:*.
+-- Unpacks a cabinet into a folder with expand.exe, which ships with Windows. Run
+-- the System32 copy by full path: under Git Bash, PATH puts GNU expand first and
+-- it rejects -F:*. The argument is passed as a value, so PowerShell does not
+-- expand the wildcard.
 function command.expand(cabinetPath, folderPath)
-    return command.native("expand.exe", { "-F:*", cabinetPath, folderPath })
+    local systemRoot = os.getenv("SystemRoot")
+    if systemRoot == nil or systemRoot == "" then
+        systemRoot = "C:\\Windows"
+    end
+    systemRoot = systemRoot:gsub("[\\/]+$", "")
+    return command.native(systemRoot .. "\\System32\\expand.exe", { "-F:*", cabinetPath, folderPath })
 end
 
 -- Creates a folder and any missing parents.
