@@ -113,7 +113,11 @@ looked up.
 directory (`path`) and name (`version`).
 
 - On Linux and macOS, pyenv is cloned into `ctx.rootPath .. "/pyenv"` and
-  `python-build <version> <path>` runs. The clone is removed afterwards.
+  `python-build <definition> <path>` runs. `<definition>` is the full path of the
+  version's file in the clone,
+  `<root>/pyenv/plugins/python-build/share/python-build/<version>`, so a file in the
+  current directory named like the version is not run, and definitions in
+  `PYTHON_BUILD_DEFINITIONS` directories are not read. The clone is removed afterwards.
 - On Windows, a CPython EXE's MSIs are unpacked from the cabinet inside the
   installer with `expand.exe`. The MSIs are installed into `path`, the scratch
   folder is removed, and `ensurepip` bootstraps pip. An MSI is installed directly. Alias executables
