@@ -37,6 +37,10 @@ local function reset()
     state.installerClosed = 0
     state.manifestClosed = 0
     state.renamed = nil
+    state.renameError = nil
+    state.closeError = nil
+    state.noManifest = false
+    state.closedBefore = {}
     bundle.containers = function()
         return {
             [0] = { offset = 0, size = 1 },
@@ -56,12 +60,16 @@ local function reset()
     end
     os.execute = function()
         state.commands = state.commands + 1
+        state.closedBefore[state.commands] = state.installerClosed
         if state.failOn == state.commands then
             return 1
         end
         return 0
     end
     os.rename = function(from, to)
+        if state.renameError then
+            return nil, state.renameError
+        end
         state.renamed = { from, to }
         return true
     end
@@ -70,9 +78,12 @@ local function reset()
             return {
                 close = function()
                     state.installerClosed = state.installerClosed + 1
+                    if state.closeError then
+                        error(state.closeError)
+                    end
                 end,
             }
-        elseif mode == "rb" and path == scratchPath .. "\\ux\\0" then
+        elseif mode == "rb" and path == scratchPath .. "\\ux\\0" and not state.noManifest then
             return {
                 read = function()
                     return "manifest"
@@ -117,6 +128,81 @@ assert(state.installerClosed == 1, "successful unpack must close the installer o
 assert(state.manifestClosed == 1, "manifest must be closed")
 assert(state.renamed[1] == scratchPath .. "\\packages\\a0", tostring(state.renamed[1]))
 assert(state.renamed[2] == scratchPath .. "\\packages\\core.msi", tostring(state.renamed[2]))
+assert(state.closedBefore[4] == 1, "the installer must be closed before the packages are unpacked")
+
+-- Every other way out reports its own error and closes the installer exactly once,
+-- whether it fails while the installer is still open or after it was closed.
+for _, failure in ipairs({
+    {
+        message = "the UX cabinet has no bundle manifest",
+        prepare = function()
+            state.noManifest = true
+        end,
+    },
+    {
+        message = "names a container the installer does not have",
+        prepare = function()
+            bundle.parseManifest = function()
+                return { attachedIndex = 7, payloads = {} }
+            end
+        end,
+    },
+    {
+        message = "could not unpack the packages",
+        prepare = function()
+            state.failOn = 4
+        end,
+    },
+    {
+        message = "cannot name core.msi: access denied",
+        prepare = function()
+            state.renameError = "access denied"
+        end,
+    },
+    {
+        message = "the bundle manifest lists no MSI packages",
+        prepare = function()
+            bundle.parseManifest = function()
+                return { attachedIndex = 1, payloads = { { file = "readme.txt", source = "a0" } } }
+            end
+        end,
+    },
+}) do
+    reset()
+    failure.prepare()
+    ok, err = pcall(extractBundlePackages, installerPath, scratchPath)
+    assert(not ok and tostring(err):find(failure.message, 1, true), failure.message .. ": " .. tostring(err))
+    assert(state.installerClosed == 1, failure.message .. ": closed " .. state.installerClosed .. " times")
+end
+
+-- A close that fails does not hide the error that stopped the unpack.
+reset()
+state.failOn = 3
+state.closeError = "close failed"
+ok, err = pcall(extractBundlePackages, installerPath, scratchPath)
+assert(not ok and tostring(err):find("could not unpack the UX cabinet", 1, true), tostring(err))
+
+-- expand.exe comes from the Windows folder of this machine, or from the usual one
+-- when SystemRoot is not set, so a different expand on PATH is never used.
+local windowsCommand = require("windows_command")
+local realNative, realGetenv = windowsCommand.native, os.getenv
+windowsCommand.native = function(program)
+    return program
+end
+for _, case in ipairs({
+    { root = "D:\\WINNT", expected = "D:\\WINNT\\System32\\expand.exe" },
+    { root = "D:\\WINNT\\", expected = "D:\\WINNT\\System32\\expand.exe" },
+    { root = "", expected = "C:\\Windows\\System32\\expand.exe" },
+    { root = nil, expected = "C:\\Windows\\System32\\expand.exe" },
+}) do
+    os.getenv = function(name)
+        assert(name == "SystemRoot", name)
+        return case.root
+    end
+    local program = windowsCommand.expand("x.cab", "out")
+    assert(program == case.expected, tostring(case.root) .. ": " .. tostring(program))
+end
+windowsCommand.native, os.getenv = realNative, realGetenv
 
 os.execute, io.open, os.rename = realExecute, realOpen, realRename
 bundle.containers, bundle.readRange, bundle.parseManifest = realContainers, realReadRange, realParseManifest

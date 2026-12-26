@@ -376,12 +376,9 @@ function extractBundlePackages(installerPath, scratchPath)
     if file ~= nil then
         -- Close the installer on every failure path so the failed install can
         -- remove the downloaded file. Keep the original error if closing fails too.
-        local closeOk, closeErr = pcall(function()
+        pcall(function()
             file:close()
         end)
-        if ok and not closeOk then
-            error(closeErr, 0)
-        end
     end
     if not ok then
         error(err, 0)
