@@ -1657,7 +1657,7 @@ local function getGraalPyReleases(suffix)
                     and not name:find("-jvm-", 1, true)
                     and isHttpsUrl(url)
                 then
-                    local version = name:sub(1, #name - #suffix)
+                    local version = name:sub(1, #name - #suffix):gsub("^graalpython%-23%.0%.", "graalpy-23.0.")
                     if parseGraalPyVersion(version) and not seen[version] then
                         seen[version] = true
                         result[#result + 1] = {
@@ -1704,6 +1704,9 @@ end
 
 local function graalPyConstructedRelease(version, parsed, platform)
     local asset = graalPyAssetPrefix(version, parsed) .. "-" .. parsed.release .. platform.suffix
+    -- Oracle named the 23.0 files graalpython-23.0.x, although the directory inside
+    -- them and the pyenv name are graalpy-23.0.x.
+    asset = asset:gsub("^graalpy%-23%.0%.", "graalpython-23.0.")
     local major = tonumber(parsed.release:match("^(%d+)"))
     local tagPrefix = (major ~= nil and major <= 22) and "vm-" or "graal-"
     local tags = { parsed.release }
@@ -1722,8 +1725,9 @@ end
 --- checksum is verified before it is used.
 function graalPyPreInstall(version)
     local parsed = parseGraalPyVersion(version)
-    if parsed == nil then
-        error("Unsupported GraalPy version: " .. version)
+    -- graalpy-dev is a pyenv name for a nightly build, which has no release archive.
+    if parsed == nil or not parsed.release:match("^%d") then
+        error("Unsupported GraalPy version: " .. version .. ". Install a release that `vfox search python` lists.")
     end
 
     local platform = graalPyPlatform()
@@ -1774,6 +1778,40 @@ function graalPyPreInstall(version)
 
     local detail = apiError and (": " .. tostring(apiError)) or ""
     error("No GraalPy " .. platform.archiveSuffix:sub(2) .. " build found for " .. version .. detail)
+end
+
+--- Leaves out the pyenv names of GraalPy releases that have no archive for the
+--- running platform, because PreInstall downloads the archive and never builds
+--- them. The legacy graalpython-* names are kept: pyenv installs those. When the
+--- releases cannot be read, every numbered name stays, since an install does not
+--- depend on that list.
+local function installableNames(names)
+    local platform = graalPyPlatform()
+    local available
+    local result = {}
+    for _, name in ipairs(names) do
+        local parsed = parseGraalPyVersion(name)
+        if parsed == nil then
+            table.insert(result, name)
+        elseif platform ~= nil and parsed.release:match("^%d") then
+            if available == nil then
+                available = {}
+                local ok, releases = pcall(getGraalPyReleases, platform.suffix)
+                if ok then
+                    for _, release in ipairs(releases) do
+                        available[release.version] = true
+                    end
+                else
+                    print("Warning: Could not check which GraalPy releases have an archive: " .. tostring(releases))
+                    available = false
+                end
+            end
+            if available == false or available[name] then
+                table.insert(result, name)
+            end
+        end
+    end
+    return result
 end
 
 function parseGraalPyWindowsVersions()
@@ -2212,6 +2250,7 @@ function parseVersionFromPyenv()
         end
     end
 
+    namedVersions = installableNames(namedVersions)
     table.sort(namedVersions, function(a, b)
         return compare_versions(a, b) > 0
     end)

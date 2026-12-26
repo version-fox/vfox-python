@@ -62,8 +62,9 @@ does not need a network download. On Windows the archive is a `.zip`;
 `python.exe` stays under `bin`, and the plugin adds both `bin` and `Scripts` to
 `PATH`.
 
-The Linux and macOS *version list* still comes from pyenv, but the GraalPy
-download and installation are direct. No C toolchain is needed.
+The Linux and macOS *version list* still comes from pyenv, without the GraalPy
+names that have no archive for the platform. If GitHub's release list cannot be
+read, those names stay in the list. The GraalPy download and installation are direct. No C toolchain is needed.
 
 Oracle describes Windows support as experimental. Some packages with native
 extensions may not have a GraalPy build.

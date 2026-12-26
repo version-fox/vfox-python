@@ -58,7 +58,8 @@ python -V
 运行包里自带的 `ensurepip`，pip 不需要联网下载。Windows 上是 `.zip`，
 `python.exe` 位于 `bin` 下，插件会把 `bin` 和 `Scripts` 都加入 `PATH`。
 
-Linux 和 macOS 的版本列表仍然来自 pyenv，但 GraalPy 的下载和安装是直接进行的，
+Linux 和 macOS 的版本列表仍然来自 pyenv，并去掉当前平台没有压缩包的 GraalPy
+版本名；如果读不到 GitHub 的发布列表，这些版本名会保留。GraalPy 的下载和安装是直接进行的，
 不需要 C 工具链。
 
 Oracle 把 Windows 支持标为实验性；部分带原生扩展的包可能没有 GraalPy 构建。
