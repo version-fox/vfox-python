@@ -2384,6 +2384,52 @@ function fixShebangLines(installPath)
     return fixShebangForVersion(installPath, nil)
 end
 
+--- Lists the files find reports under dir, or returns nil and a reason when find fails.
+--- io.popen drops stderr, so it is merged into stdout. Listed files start with dir;
+--- any other line is a message from find, and the first one goes into the reason.
+local function findFiles(dir, tests)
+    local handle, popenErr = io.popen("find " .. shellQuote(dir) .. " " .. tests .. " 2>&1")
+    if not handle then
+        return nil, popenErr or "could not start find"
+    end
+    local files = {}
+    local message
+    local prefix = dir .. "/"
+    local readOk, readErr = pcall(function()
+        while true do
+            local line, lineErr = handle:read("*l")
+            if line == nil then
+                if lineErr ~= nil then
+                    error(lineErr)
+                end
+                break
+            end
+            if line:sub(1, #prefix) == prefix then
+                files[#files + 1] = line
+            elseif line ~= "" and message == nil then
+                message = line
+            end
+        end
+    end)
+    local closeOk, exitCode = pcall(function()
+        return handle:close()
+    end)
+    if not readOk then
+        return nil, readErr
+    end
+    if not closeOk then
+        return nil, exitCode
+    end
+    if exitCode ~= 0 and exitCode ~= true then
+        local reason = "find exited with " .. tostring(exitCode)
+        if message ~= nil then
+            reason = reason .. ": " .. message
+        end
+        return nil, reason
+    end
+    return files
+end
+
 -- Fix shebang lines for a specific Python version installation
 function fixShebangForVersion(installPath, version)
     local versionInfo = version and (" for version " .. version) or ""
@@ -2400,40 +2446,47 @@ function fixShebangForVersion(installPath, version)
     end
     binDirCheck:close()
 
-    -- Use find command to get all files in bin directory (macOS compatible)
-    local findCmd = "find " .. shellQuote(binPath) .. " -type f -perm +111 2>/dev/null"
-    local findResult = io.popen(findCmd)
-    if not findResult then
-        print("Could not scan bin directory, skipping shebang fix")
+    -- -perm -100 is the owner execute bit, which both GNU find and BSD find
+    -- accept. GNU find rejects -perm +111, and BSD find does not document /mode.
+    local files, findErr = findFiles(binPath, "-type f -perm -100")
+    if files == nil then
+        print("Warning: could not scan bin directory " .. binPath .. ", skipping shebang fix: " .. tostring(findErr))
         return false, 0
+    end
+    if #files == 0 then
+        local allFiles, allErr = findFiles(binPath, "-type f")
+        if allFiles and #allFiles > 0 then
+            print("Warning: no executable files found in " .. binPath .. ", skipping shebang fix")
+            return false, 0
+        elseif allFiles == nil then
+            print("Warning: could not scan bin directory " .. binPath .. ", skipping shebang fix: " .. tostring(allErr))
+            return false, 0
+        end
     end
 
     local fixedCount = 0
     local checkedCount = 0
 
     -- Process each executable file
-    for filePath in findResult:lines() do
-        if filePath and filePath ~= "" then
-            checkedCount = checkedCount + 1
-            -- Check if it's a Python script by examining the first line
-            local file = io.open(filePath, "r")
-            if file then
-                local firstLine = file:read("*l")
-                file:close()
+    for _, filePath in ipairs(files) do
+        checkedCount = checkedCount + 1
+        -- Check if it's a Python script by examining the first line
+        local file = io.open(filePath, "r")
+        if file then
+            local firstLine = file:read("*l")
+            file:close()
 
-                -- Check if it has a shebang line pointing to a temporary directory
-                if firstLine and firstLine:match("^#!/.*%.version%-fox/temp/[^/]+/") then
-                    local filename = filePath:match("([^/]+)$")
-                    print("Fixing shebang in: " .. filename)
-                    if fixSingleShebang(filePath, pythonExecutable) then
-                        fixedCount = fixedCount + 1
-                    end
+            -- Check if it has a shebang line pointing to a temporary directory
+            if firstLine and firstLine:match("^#!/.*%.version%-fox/temp/[^/]+/") then
+                local filename = filePath:match("([^/]+)$")
+                print("Fixing shebang in: " .. filename)
+                if fixSingleShebang(filePath, pythonExecutable) then
+                    fixedCount = fixedCount + 1
                 end
             end
         end
     end
 
-    findResult:close()
     print(
         "Shebang fix completed"
             .. versionInfo
