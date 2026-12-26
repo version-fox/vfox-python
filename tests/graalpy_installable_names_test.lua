@@ -15,12 +15,17 @@
 -- The Linux and macOS list takes its names from pyenv, but the plugin downloads
 -- GraalPy from Oracle. A name without an archive for the platform must not be
 -- listed, and graalpy-23.0.0 must find the archive Oracle named graalpython-23.0.0.
+-- pyenv installs the legacy graalpython-* names itself, on 64-bit x86 only.
 local test = require("vfox.test")
 local json = require("json")
 
 local RELEASE = "https://api.github.com/repos/pyenv/pyenv/releases/latest"
 local TREE = "https://api.github.com/repos/pyenv/pyenv/git/trees/v2.9.1:plugins/python-build/share/python-build"
 local GRAALPY_URL = "https://api.github.com/repos/oracle/graalpython/releases?per_page=100"
+local GRAALPY_PAGE_2 = "https://api.github.com/repositories/129883600/releases?per_page=100&page=2"
+local UV_RELEASE =
+    "https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json"
+local UV_PREFIX = "https://github.com/astral-sh/python-build-standalone/releases/download/20260101"
 local base = "https://github.com/oracle/graalpython/releases/download/"
 
 local pyenvNames = {
@@ -29,26 +34,29 @@ local pyenvNames = {
     "graalpy-24.2.0",
     "graalpy-25.0.2",
     "graalpy-dev",
-    "graalpython-22.3.0",
+    "graalpython-22.2.0",
     "pypy3.11-7.3.20",
 }
 local assetNames = {
     ["graal-23.0.0"] = {
         "graalpython-23.0.0-linux-amd64.tar.gz",
+        "graalpython-23.0.0-linux-aarch64.tar.gz",
         "graalpython-23.0.0-macos-amd64.tar.gz",
         "graalpython-23.0.0-macos-aarch64.tar.gz",
     },
     ["graal-24.2.0"] = {
         "graalpy-24.2.0-linux-amd64.tar.gz",
+        "graalpy-24.2.0-linux-aarch64.tar.gz",
         "graalpy-24.2.0-macos-amd64.tar.gz",
         "graalpy-24.2.0-macos-aarch64.tar.gz",
     },
-    -- 23.1 already has the current name. 22.3.0 has only its legacy name.
+    -- 23.1 already has the current name. 22.2.0 has only its legacy name.
     ["graal-23.1.0"] = { "graalpy-23.1.0-linux-amd64.tar.gz" },
-    ["vm-22.3.0"] = { "graalpython-22.3.0-linux-amd64.tar.gz", "graalpython-22.3.0-windows-amd64.zip" },
+    ["vm-22.2.0"] = { "graalpython-22.2.0-linux-amd64.tar.gz", "graalpython-22.2.0-macos-amd64.tar.gz" },
     -- Oracle stopped publishing macos-amd64 archives with 25.0.2.
     ["graal-25.0.2"] = {
         "graalpy-25.0.2-linux-amd64.tar.gz",
+        "graalpy-25.0.2-linux-aarch64.tar.gz",
         "graalpy-25.0.2-macos-aarch64.tar.gz",
     },
 }
@@ -64,11 +72,11 @@ for tag, names in pairs(assetNames) do
     table.insert(releases, { tag_name = tag, assets = assets })
 end
 
-local state = { status = 403, requests = 0 }
+local state = { status = 403, requests = 0, releases = releases, env = { VFOX_PYTHON_USE_UV_BUILD = "0" } }
 local plugin = test.load({
     os = "linux",
     arch = "amd64",
-    env = { VFOX_PYTHON_USE_UV_BUILD = "0" },
+    env = {},
     http = function(request)
         if request.url == RELEASE then
             return { status_code = 200, body = json.encode({ tag_name = "v2.9.1" }) }
@@ -80,13 +88,30 @@ local plugin = test.load({
             return { status_code = 200, body = json.encode({ truncated = false, tree = tree }) }
         elseif request.url == GRAALPY_URL then
             state.requests = state.requests + 1
-            return { status_code = state.status, body = json.encode(releases) }
+            return { status_code = state.status, headers = state.headers, body = json.encode(state.releases) }
+        elseif request.url == GRAALPY_PAGE_2 and state.page2 then
+            state.requests = state.requests + 1
+            return state.page2
+        elseif request.url == UV_RELEASE then
+            local release = { version = 1, tag = "20260101", asset_url_prefix = UV_PREFIX }
+            return { status_code = 200, body = json.encode(release) }
+        elseif request.url == UV_PREFIX .. "/SHA256SUMS" then
+            local file = "cpython-3.15.3+20260101-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+            return { status_code = 200, body = string.rep("c", 64) .. "  " .. file .. "\n" }
         elseif checksums[request.url] then
             return { status_code = 200, body = string.rep("a", 64) }
+        end
+        if request.url:find("https://example.com/", 1, true) == 1 then
+            state.foreign = request.url
         end
         return { status_code = 404 }
     end,
 })
+
+-- The plugin reads os.getenv at call time.
+os.getenv = function(name)
+    return state.env[name]
+end
 
 local function assertListed(osType, arch, expected)
     RUNTIME.osType, RUNTIME.archType = osType, arch
@@ -99,19 +124,49 @@ local function assertListed(osType, arch, expected)
     assert(actual == expected, osType .. "/" .. arch .. ": " .. actual)
 end
 
--- The archive list cannot be read: numbered names stay, since an install does not need it.
-local printed = {}
-local oldPrint = print
-print = function(message)
-    table.insert(printed, tostring(message))
+-- When the archives are not known, numbered names stay, since an install does not need the
+-- list, and a warning says so.
+local ALL = "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpy-25.0.2 graalpython-22.2.0 pypy3.11-7.3.20"
+local function assertUnchecked(label, requests)
+    local printed = {}
+    local oldPrint = print
+    print = function(message)
+        table.insert(printed, tostring(message))
+    end
+    state.requests = 0
+    assertListed("darwin", "amd64", ALL)
+    print = oldPrint
+    assert(state.requests == requests, label .. ": requests: " .. state.requests)
+    assert(
+        table.concat(printed, "\n"):find("Could not check which GraalPy releases have an archive", 1, true),
+        label .. ": a list that was not checked must say so"
+    )
 end
-assertListed("linux", "amd64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpy-25.0.2 graalpython-22.3.0 pypy3.11-7.3.20")
-print = oldPrint
-assert(state.requests == 1, "one request for all names, got " .. state.requests)
-assert(
-    table.concat(printed, "\n"):find("Could not check which GraalPy releases have an archive", 1, true),
-    "a list that was not checked must say so"
-)
+assertUnchecked("HTTP 403", 1)
+state.status, state.releases = 200, {}
+assertUnchecked("no releases", 1)
+state.releases = { { tag_name = "other", assets = { { name = "other.zip", browser_download_url = base .. "o.zip" } } } }
+assertUnchecked("unrelated releases", 1)
+
+-- The list has more than one page. All of them are read, and one that fails is not skipped.
+local function link(url)
+    return { Link = '<https://api.github.com/x?page=9>; rel="last", <' .. url .. '>; rel="next"' }
+end
+state.headers = link(GRAALPY_PAGE_2)
+state.releases = { releases[1] }
+state.page2 = { status_code = 502 }
+assertUnchecked("second page fails", 2)
+state.page2 = { status_code = 200, body = json.encode({ releases[2], releases[3], releases[4], releases[5] }) }
+state.requests = 0
+assertListed("darwin", "amd64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpython-22.2.0 pypy3.11-7.3.20")
+assert(state.requests == 2, "both pages must be read, got " .. state.requests)
+-- The request carries the token, so a link to another host is not followed.
+state.headers = link("https://example.com/releases?page=2")
+state.releases = releases
+assertListed("darwin", "arm64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpy-25.0.2 pypy3.11-7.3.20")
+assert(not state.foreign, "a request went to " .. tostring(state.foreign))
+state.headers, state.status = nil, 403
+RUNTIME.osType, RUNTIME.archType = "linux", "amd64"
 
 -- Without the API the 23.0.0 URL is built from the version name.
 local URL = base .. "graal-23.0.0/graalpython-23.0.0-linux-amd64.tar.gz"
@@ -126,19 +181,18 @@ local listed = plugin:PreInstall({ version = "graalpy-23.0.0" })
 assert(listed.url == URL and listed.version == "graalpy-23.0.0", tostring(listed.url))
 assert(listed.sha256 == string.rep("a", 64), tostring(listed.sha256))
 
-assertListed("linux", "amd64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpy-25.0.2 graalpython-22.3.0 pypy3.11-7.3.20")
-assertListed("darwin", "amd64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpython-22.3.0 pypy3.11-7.3.20")
-assertListed(
-    "darwin",
-    "arm64",
-    "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpy-25.0.2 graalpython-22.3.0 pypy3.11-7.3.20"
-)
--- Oracle has no archive at all for this platform.
-assertListed("linux", "armv7", "3.15.3 graalpython-22.3.0 pypy3.11-7.3.20")
--- The Windows list comes from the archives, and a legacy 22.3.0 archive is not graalpy-22.3.0.
+assertListed("linux", "amd64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpy-25.0.2 graalpython-22.2.0 pypy3.11-7.3.20")
+assertListed("darwin", "amd64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpython-22.2.0 pypy3.11-7.3.20")
+assertListed("darwin", "arm64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpy-25.0.2 pypy3.11-7.3.20")
+-- pyenv has the legacy names for 64-bit x86 only, so they are not listed here.
+assertListed("linux", "arm64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpy-25.0.2 pypy3.11-7.3.20")
+-- Neither Oracle nor pyenv has anything for these platforms.
+assertListed("linux", "armv7", "3.15.3 pypy3.11-7.3.20")
+assertListed("linux", "386", "3.15.3 pypy3.11-7.3.20")
+-- The Windows list comes from the archives, and a legacy 22.2.0 archive is not graalpy-22.2.0.
 RUNTIME.osType, RUNTIME.archType = "windows", "amd64"
 for _, item in ipairs(parseGraalPyWindowsVersions()) do
-    assert(not item.version:find("22.3.0", 1, true), item.version)
+    assert(not item.version:find("22.2.0", 1, true), item.version)
 end
 RUNTIME.osType, RUNTIME.archType = "linux", "amd64"
 
@@ -161,5 +215,10 @@ end
 local resolved = resolvePythonInstallPath(root, "graalpy-23.0.0")
 io.open = oldOpen
 assert(resolved == prefix, tostring(resolved))
+
+-- The default mode, which users run, takes the same names from pyenv.
+state.env = { VFOX_PYTHON_UV_LIBC = "gnu" }
+assertListed("linux", "amd64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpy-25.0.2 graalpython-22.2.0 pypy3.11-7.3.20")
+assertListed("darwin", "amd64", "3.15.3 graalpy-23.0.0 graalpy-24.2.0 graalpython-22.2.0 pypy3.11-7.3.20")
 
 print("PASS: only GraalPy names with an archive for the platform are listed")
