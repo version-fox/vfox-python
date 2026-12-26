@@ -135,6 +135,8 @@ tag 使用完整版本号，非默认架构加 `-32` 或 `-arm64`，所以多个
 | ARM64 | `3.12.10-arm64` |
 | 自由线程 | `3.13.1t` |
 
+用 `vfox install --as <名字>` 安装的副本，tag 用这个名字代替版本号。
+
 GraalPy 也按同样方式注册。tag 是版本名，比如 `graalpy3.13-community-25.5.5`。它的
 `SysVersion` 是 Python 语言版本（`3.13`），不是 GraalPy 的 release。GraalPy 没有
 `pythonw.exe`，所以不写 `WindowedExecutablePath`。见 [GraalPy](graalpy.md)。

@@ -21,8 +21,11 @@ function PLUGIN:EnvKeys(ctx)
 
     if RUNTIME.osType == "windows" then
         local prefix = resolvePythonInstallPath(mainPath, version)
-        if isGraalPyVersion(version) then
-            -- GraalPy keeps python.exe under bin, like a Unix prefix.
+        -- GraalPy keeps python.exe under bin, like a Unix prefix. A copy made with
+        -- `vfox install --as` can have any name, so the layout decides.
+        local graalPyExe = io.open(prefix .. "\\bin\\python.exe", "r")
+        if graalPyExe then
+            graalPyExe:close()
             return {
                 {
                     key = "PATH",

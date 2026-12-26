@@ -106,6 +106,18 @@ function isGraalPyVersion(version)
     return parseGraalPyVersion(version) ~= nil or (type(version) == "string" and version:match("^graalpython%-") ~= nil)
 end
 
+--- The note PreInstall returns. vfox passes it on to PostInstall unchanged, while
+--- `vfox install --as` replaces the version there with the name of the copy.
+function installNote(source, version)
+    return source .. ": " .. version
+end
+
+--- The version PreInstall resolved, read from its note. An install whose note names
+--- none has the version as its name.
+function resolvedVersion(sdkInfo)
+    return string.match(sdkInfo.note or "", ": (%S+)$") or sdkInfo.version
+end
+
 local function graalPyNote(version)
     local parsed = parseGraalPyVersion(version)
     if parsed and parsed.community then
@@ -1538,7 +1550,7 @@ local function uvBuildPackage(build, version)
             url = uvBuildDownloadUrl(build),
             headers = REQUEST_HEADERS,
             sha256 = uvBuildSha256(build),
-            note = "uv-build",
+            note = installNote("uv-build", version),
         }
     end)
     if not ok then
@@ -1746,7 +1758,7 @@ function graalPyPreInstall(version)
             url = release.url,
             headers = REQUEST_HEADERS,
             sha256 = graalPySha256(release),
-            note = release.note,
+            note = installNote(release.note, version),
         }
     end
 
@@ -1767,7 +1779,7 @@ function graalPyPreInstall(version)
                 url = url,
                 headers = REQUEST_HEADERS,
                 sha256 = checksum,
-                note = graalPyNote(version),
+                note = installNote(graalPyNote(version), version),
             }
         end
     end
@@ -1881,11 +1893,11 @@ function linuxCompile(ctx)
 end
 
 --- Whether PreInstall returned a uv-build archive for this install. PreInstall sets
---- the note of that package to "uv-build", and vfox passes the note on to
+--- the note of that package to "uv-build: <version>", and vfox passes the note on to
 --- PostInstall in sdkInfo, so PostInstall needs no second request to the index.
 function uvBuildNoteArchive(ctx)
     local sdkInfo = ctx.sdkInfo["python"]
-    return sdkInfo ~= nil and sdkInfo.note == "uv-build"
+    return sdkInfo ~= nil and string.match(sdkInfo.note or "", "^uv%-build") ~= nil
 end
 
 function uvBuildInstall(ctx)

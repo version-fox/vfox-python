@@ -78,11 +78,11 @@ local oracle = plugin:PreInstall({ version = "graalpy-24.2.0" })
 assert(oracle.version == "graalpy-24.2.0", oracle.version)
 assert(oracle.url == assets[1].browser_download_url, oracle.url)
 assert(oracle.sha256 == string.rep("a", 64), tostring(oracle.sha256))
-assert(oracle.note == "GraalPy", tostring(oracle.note))
+assert(oracle.note == "GraalPy: graalpy-24.2.0", tostring(oracle.note))
 
 local community = plugin:PreInstall({ version = "graalpy-community-24.2.0" })
 assert(community.url == assets[2].browser_download_url, community.url)
-assert(community.note == "GraalPy Community", tostring(community.note))
+assert(community.note == "GraalPy Community: graalpy-community-24.2.0", tostring(community.note))
 
 local current = plugin:PreInstall({ version = "graalpy3.13-25.5.5" })
 assert(current.url == assets[3].browser_download_url, current.url)

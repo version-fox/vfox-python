@@ -74,12 +74,14 @@ vfox 加载 `metadata.lua`，命令需要时调用相应的钩子，并向钩子
   PreInstall 会打印一行，并且不返回包，于是 vfox 运行 pyenv 源码构建。索引请求失败会先重试（见下），仍失败则报错，
   错误信息里写明 `VFOX_PYTHON_USE_UV_BUILD=0`。检测不到 libc 时，使用源码构建。
 - 索引请求经过 `lib/util.lua` 里的 `readIndex`。遇到网络错误、HTTP 429、5xx，或 200 响应的正文无法被调用方的解码器读取、或缺少调用方要读的列表（代理和强制门户都可能这样返回）时会重发。解码器默认是 JSON，调用方可以传入别的：uv-build 用 `parseSha256Sums` 读 `SHA256SUMS`，只要有一行不是 64 位十六进制加文件名就整体拒绝。pyenv 列表要读两次：先读 pyenv 最新 release，它的 `tag_name` 会进入 URL 和源码构建的 `git clone --branch`，所以必须是普通名字；再读该 tag 下 python-build 定义的 tree，GitHub 标记为截断时拒绝。请求总共最多三次。重试前，如果响应带有不超过 10 秒的 `Retry-After`，就等待它指定的秒数；否则依次等待 1 秒和 2 秒。超过 10 秒的 `Retry-After` 立即失败，错误信息里写明等待时间。HTTP 日期格式的 `Retry-After` 不会被读取。其他状态码原样返回给调用方。uv-build 索引和 pyenv 索引都用它。`pauseBeforeIndexRetry` 通过 `os.execute` 运行 `sleep`（Windows 上是 PowerShell）；插件测试禁用了 `os.execute`，所以让索引失败的测试会替换它，`tests/index_retry_test.lua` 检查这两条命令。
-- `note = "uv-build"`、`"GraalPy"` 或 `"GraalPy Community"` 会显示在 vfox 里。
+- `note` 是来源加解析后的版本，如 `uv-build: 3.12.16`、`GraalPy: graalpy-24.2.0`、
+  `python-build: 3.11.8` 或 `python.org: 3.12.10`。PostInstall 从中读取版本。
 
 ### PostInstall
 
 `ctx.rootPath` 是 vfox 目录，`ctx.sdkInfo["python"]` 里有版本目录（`path`）和
-名字（`version`）。
+名字（`version`）。用 `vfox install --as <名字>` 安装的副本，`version` 是这个名字，
+所以钩子从 `note` 里取 Python 版本（`resolvedVersion`）。
 
 - Linux 和 macOS 上，把 pyenv 克隆到 `ctx.rootPath .. "/pyenv"`，运行
   `python-build <版本> <path>`，结束后删掉克隆。
@@ -90,7 +92,7 @@ vfox 加载 `metadata.lua`，命令需要时调用相应的钩子，并向钩子
   运行包里自带的 `ensurepip`。Unix 上修 shebang；Windows 上用
   `bin/python.exe` 运行，缺少启动器时创建 pip shim。
 - uv-build 模式下，以及默认模式里 PreInstall 返回了归档的情况下，包已经由 vfox 解压。
-  PostInstall 在 PreInstall 设置的 `note` 为 `uv-build` 时走归档路径；vfox 会把 `note` 放进
+  PostInstall 在 PreInstall 设置的 `note` 以 `uv-build` 开头时走归档路径；vfox 会把 `note` 放进
   `sdkInfo` 传给 PostInstall，所以 PostInstall 不会再问一次索引。如果安装目录里已经有 Python，
   源码构建会停止：vfox 会清理失败或中断的安装目录，因此那个 Python 来自归档，直接覆盖会悄悄替换掉它。
   钩子负责在 Unix 上修 shebang，在 Windows 上确保 pip 可用。
@@ -98,7 +100,7 @@ vfox 加载 `metadata.lua`，命令需要时调用相应的钩子，并向钩子
 - uv-build 会拒绝 `ctx.rootPath` 之外的路径，避免错误的索引让钩子写到别处。
 - 除非 `VFOX_PYTHON_REGISTER_PY_LAUNCHER` 设为 `0`、`false`、`no` 或 `off`，钩子都会按
   PEP 514 把版本注册到
-  `HKCU\Software\Python\VersionFox\<tag>`。tag 用完整版本号，非默认架构加
+  `HKCU\Software\Python\VersionFox\<tag>`。tag 用安装的名字，非默认架构加
   `-32`/`-arm64`，多个补丁版本可以并存。它不会写 `PythonCore`。GraalPy 的
   `SysVersion` 用 Python 语言版本，并省略可选的 `WindowedExecutablePath`。
 
@@ -131,7 +133,8 @@ Windows 上钩子直接返回，上面的检查都不运行。Unix 上，安装�
   解压目录里解析。
 - Windows CPython：`PATH = ctx.path` 和 `PATH = ctx.path .. "\\Scripts"`。
 - Windows GraalPy：`PATH = <prefix>\\bin` 和 `PATH = <prefix>\\Scripts`，
-  其中 `<prefix>` 是从解压目录里解析出来的。
+  其中 `<prefix>` 是从解压目录里解析出来的。副本可以叫任何名字，所以按
+  `<prefix>\\bin\\python.exe` 是否存在来判断布局。
 
 所以链接到 `/usr` 的系统 Python 会把 `/usr/bin` 放进 `PATH`，那里的命令是
 `python3`，不是 `python`。插件不会往链接进来的安装里创建别名。

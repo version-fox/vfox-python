@@ -108,5 +108,6 @@ function PLUGIN:PreInstall(ctx)
 
     return {
         version = version,
+        note = installNote(OS_TYPE == "windows" and "python.org" or "python-build", version),
     }
 end

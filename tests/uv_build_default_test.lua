@@ -161,7 +161,7 @@ assert(
 -- An exact CPython release in the index installs its archive.
 reset()
 local package = plugin:PreInstall({ version = "3.12.16" })
-assert(package.note == "uv-build", tostring(package.note))
+assert(package.note == "uv-build: " .. package.version, tostring(package.note))
 assert(
     package.url == PREFIX .. "/cpython-3.12.16%2B20260101-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
     package.url
@@ -178,7 +178,7 @@ assert(package.sha256 == string.rep("3", 64), "free-threaded request must take i
 reset()
 package = plugin:PreInstall({ version = "3.13" })
 assert(package.version == "3.13.18" and package.sha256 == string.rep("2", 64), tostring(package.version))
-assert(package.note == "uv-build", tostring(package.note))
+assert(package.note == "uv-build: " .. package.version, tostring(package.note))
 assert(uvRequests() == 2, "a partial request reads the index to resolve, then for the archive")
 
 -- A free-threaded partial request resolves to the free-threaded build.
@@ -196,7 +196,7 @@ assert(package.version == "2.7.18" and isSource(package), tostring(package.versi
 -- latest is the newest release of the list. It is never an older release that the
 -- index lists instead, and it takes the archive when the index lists that release.
 package = plugin:PreInstall({ version = "latest" })
-assert(package.version == "3.16.0" and package.note == "uv-build", tostring(package.version))
+assert(package.version == "3.16.0" and package.note == "uv-build: " .. package.version, tostring(package.version))
 
 -- When pyenv lists a newer release than the index, latest is that release, and it is
 -- built from source. The extra entry is removed again straight after the check.
@@ -210,7 +210,7 @@ assert(package.version == "3.16.1" and isSource(package), tostring(package.versi
 table.insert(pyenvVersions, "3.16.1t")
 package = plugin:PreInstall({ version = "latest" })
 table.remove(pyenvVersions)
-assert(package.version == "3.16.0" and package.note == "uv-build", tostring(package.version))
+assert(package.version == "3.16.0" and package.note == "uv-build: " .. package.version, tostring(package.version))
 
 -- A release only pyenv lists is built from source: no archive is returned.
 reset()
@@ -263,7 +263,7 @@ reset()
 package = plugin:PreInstall({ version = "3.12.16" })
 env = { VFOX_PYTHON_UV_LIBC = "gnu" }
 RUNTIME.osType, RUNTIME.archType, OS_TYPE = runtimeOs, runtimeArch, hostOs
-assert(package.note == "uv-build", tostring(package.note))
+assert(package.note == "uv-build: " .. package.version, tostring(package.note))
 assert(string.find(package.url, "-aarch64-apple-darwin-", 1, true), package.url)
 assert(package.sha256 == string.rep("6", 64), tostring(package.sha256))
 
@@ -278,9 +278,9 @@ env = { VFOX_PYTHON_USE_UV_BUILD = "1", VFOX_PYTHON_UV_LIBC = "gnu" }
 local windowsPackage = plugin:PreInstall({ version = "3.12.16" })
 env = { VFOX_PYTHON_UV_LIBC = "gnu" }
 RUNTIME.osType, RUNTIME.archType, OS_TYPE = runtimeOs, runtimeArch, hostOs
-assert(package.note == "uv-build", tostring(package.note))
+assert(package.note == "uv-build: " .. package.version, tostring(package.note))
 assert(package.sha256 == string.rep("6", 64), tostring(package.sha256))
-assert(windowsPackage.note == "uv-build", tostring(windowsPackage.note))
+assert(windowsPackage.note == "uv-build: " .. windowsPackage.version, tostring(windowsPackage.note))
 assert(windowsPackage.sha256 == string.rep("7", 64), tostring(windowsPackage.sha256))
 
 -- Go reports 32-bit ARM Linux as "arm" and 32-bit Windows as "386". Map those
@@ -302,7 +302,7 @@ RUNTIME.osType, RUNTIME.archType, OS_TYPE = "linux", "arm", "linux"
 env = { VFOX_PYTHON_USE_UV_BUILD = "1", VFOX_PYTHON_UV_LIBC = "gnu" }
 reset()
 package = plugin:PreInstall({ version = "3.12.16" })
-assert(package.note == "uv-build", tostring(package.note))
+assert(package.note == "uv-build: " .. package.version, tostring(package.note))
 assert(string.find(package.url, "-armv7-unknown-linux-gnueabihf-", 1, true), package.url)
 assert(package.sha256 == string.rep("8", 64), tostring(package.sha256))
 
@@ -339,7 +339,7 @@ package = plugin:PreInstall({ version = "3.12.16" })
 RUNTIME.osType, RUNTIME.archType, OS_TYPE = runtimeOs, runtimeArch, hostOs
 io.popen = realPopen
 env = { VFOX_PYTHON_UV_LIBC = "gnu" }
-assert(package.note == "uv-build", tostring(package.note))
+assert(package.note == "uv-build: " .. package.version, tostring(package.note))
 assert(string.find(package.url, "-i686-pc-windows-msvc-", 1, true), package.url)
 assert(package.sha256 == string.rep("a", 64), tostring(package.sha256))
 
@@ -409,7 +409,7 @@ env = { VFOX_PYTHON_USE_UV_BUILD = "1", VFOX_PYTHON_UV_LIBC = "gnu" }
 names = namesOf(plugin:Available({}))
 assert(#names == 5, table.concat(names, " "))
 package = plugin:PreInstall({ version = "3.12.16" })
-assert(package.note == "uv-build", tostring(package.note))
+assert(package.note == "uv-build: " .. package.version, tostring(package.note))
 ok, err = pcall(function()
     plugin:PreInstall({ version = "2.7.18" })
 end)
@@ -470,7 +470,7 @@ end
 
 env = { VFOX_PYTHON_UV_LIBC = "gnu" }
 reset()
-assert(postInstall("3.12.16", "uv-build") == "uv", "the uv-build note takes the archive path")
+assert(postInstall("3.12.16", "uv-build: 3.12.16") == "uv", "the uv-build note takes the archive path")
 assert(postInstall("2.7.18", "") == "source", "an install without the note is built from source")
 assert(postInstall("2.7.18", nil) == "source", "an install with no note at all is built from source")
 assert(postInstall("pypy3.10-7.3.15", nil) == "source", "a non-CPython name is built from source")
