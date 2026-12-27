@@ -271,5 +271,50 @@ for _, request in ipairs(state.requests) do
 end
 state.tag = "v2.9.0"
 
+-- The source build passes the definition inside the clone by path, so
+-- python-build cannot run a file in the working directory named like the version.
+local buildCommands = {}
+local oldPopen = io.popen
+os.execute = function(command)
+    table.insert(buildCommands, command)
+    if command:find("git ", 1, true) then
+        return 0
+    end
+    return 1
+end
+io.popen = function(command)
+    if command:find("--definitions", 1, true) then
+        local lines = { "3.11.8" }
+        local index = 0
+        return {
+            read = function()
+                index = index + 1
+                return lines[index]
+            end,
+            close = function()
+                return 0
+            end,
+        }
+    end
+    return oldPopen(command)
+end
+-- With a relative root, the definition still gets an absolute path. Without one,
+-- python-build does not find the patches pyenv keeps for the version.
+for root, prefix in pairs({ ["/home/test/vfox"] = "", ["vfox home"] = '"$PWD"/' }) do
+    local before = #buildCommands
+    local path = root .. "/cache/python/v-3.11.8/python-3.11.8"
+    ok, err = pcall(linuxCompile, {
+        rootPath = root,
+        sdkInfo = { python = { path = path, version = "3.11.8" } },
+    })
+    assert(not ok and tostring(err):find("python build failed", 1, true), tostring(err))
+    assert(#buildCommands == before + 2, table.concat(buildCommands, "\n"))
+    local definition = root .. "/pyenv/plugins/python-build/share/python-build/3.11.8"
+    local expected = "python-build' " .. prefix .. "'" .. definition .. "' '" .. path .. "'"
+    local command = buildCommands[before + 2]
+    assert(command:find(expected, 1, true), command)
+end
+io.popen = oldPopen
+
 print = oldPrint
 print("PASS: the pyenv list comes whole from the GitHub tree at the latest pyenv tag")
