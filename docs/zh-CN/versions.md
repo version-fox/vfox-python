@@ -43,7 +43,7 @@ vfox use python@3.12           # 已安装的 3.12.x 里最新的
 
 | 平台 | 来源 | 列出什么 |
 | --- | --- | --- |
-| Linux、macOS | GitHub 上 pyenv 的 python-build 定义；默认模式下还包括 uv-build 索引 | pyenv 收录的全部版本，包括 CPython、GraalPy、PyPy 和 Conda；默认模式下还包括只有 uv-build 列出的 CPython 版本 |
+| Linux、macOS | GitHub 上 pyenv 的 python-build 定义；默认模式下还包括 uv-build 索引 | pyenv 收录的全部版本，包括 CPython、PyPy 和 Conda，以及当前平台能安装的 GraalPy 版本；默认模式下还包括只有 uv-build 列出的 CPython 版本 |
 | Windows | python.org 下载页和 Oracle 的 GraalPy 发布 | 当前架构的稳定 CPython 安装包，以及 GraalPy 的 Windows amd64 版本 |
 | 任意平台，`VFOX_PYTHON_USE_UV_BUILD=1` | uv-build 索引 | 当前平台、架构和 libc 的 CPython 包 |
 
@@ -60,12 +60,13 @@ Python Manager 和重复的架构条目都不会留下。2.5 以前的版本不�
 
 Linux 和 macOS 不从 python.org 取版本列表。插件先向 GitHub API 询问 pyenv
 最新 release 的 tag，再读取该 tag 下 `plugins/python-build/share/python-build`
-里的文件；每个文件就是一个版本名，整个目录都会列出。设置了 `GITHUB_TOKEN` 或
+里的文件；每个文件就是一个版本名。除了当前平台不能安装的 GraalPy 版本名（见
+[GraalPy](graalpy.md)），其余全部列出。设置了 `GITHUB_TOKEN` 或
 `GH_TOKEN` 时，两个请求都会带上它，以提高 GitHub 的匿名访问限额；GitHub 返回
 403 时不会重试，429 会像其他索引请求一样重试；两种情况下错误信息都会写明这两个变量。
 如果 GitHub 以 401 拒绝了令牌（例如令牌已过期），插件会打印警告，并在不带令牌的情况下重新读取列表。CPython
 用这个 tag 里的 `python-build` 构建；GraalPy 从 Oracle 的发布压缩包下载并解压。
-这个列表和 `pyenv install --list` 显示的一样，所以也包含 GraalPy、PyPy、Conda
+除了这些 GraalPy 版本名，这个列表和 `pyenv install --list` 显示的一样，所以也包含 GraalPy、PyPy、Conda
 等非 CPython 发行版。插件只文档化和测试 CPython 与 GraalPy；其他条目取决于
 pyenv 自己的定义。在较新的发行版上安装很老的 CPython 版本时，源码可能已经编译
 不过；编译输出会指出缺少的头文件或编译器。

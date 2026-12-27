@@ -22,6 +22,7 @@ local json = require("json")
 
 local RELEASE = "https://api.github.com/repos/pyenv/pyenv/releases/latest"
 local TREE = "https://api.github.com/repos/pyenv/pyenv/git/trees/v2.9.0:plugins/python-build/share/python-build"
+local GRAALPY_URL = "https://api.github.com/repos/oracle/graalpython/releases?per_page=100"
 
 -- More than 1000 entries, as the directory has today. The names after the first
 -- thousand, such as pypy3.11, were the ones missing from the old list.
@@ -47,6 +48,16 @@ local plugin = test.load({
     arch = "amd64",
     env = { VFOX_PYTHON_USE_UV_BUILD = "0" },
     http = function(request)
+        -- The GraalPy names are checked against Oracle's releases, which is not a request
+        -- for the pyenv list; graalpy_installable_names_test.lua covers it.
+        if request.url == GRAALPY_URL then
+            local assets = {}
+            for _, name in ipairs({ "graalpy3.13-25.5.5", "graalpy-24.2.0" }) do
+                local file = name .. "-linux-amd64.tar.gz"
+                table.insert(assets, { name = file, browser_download_url = "https://github.com/" .. file })
+            end
+            return { status_code = 200, body = json.encode({ { assets = assets } }) }
+        end
         table.insert(state.requests, request)
         local sent = request.headers ~= nil and request.headers["Authorization"] ~= nil
         if

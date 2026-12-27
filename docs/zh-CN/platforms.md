@@ -26,7 +26,7 @@ macOS 有 amd64 和 arm64 资源，Windows 只有 amd64。
 - **CPython 源码构建：** pyenv 列表里的每个 CPython 版本，包括 2.x、预发布版和
   名字以 `t` 结尾的自由线程版本。
 - **GraalPy：** 当前平台和架构有资源的版本，从 GraalPy 22.3 开始。Linux 和
-  macOS 使用 pyenv 提供的版本列表；Windows 列出有 `windows-amd64` 资源的版本。
+  macOS 列出 pyenv 收录的版本名，并去掉当前平台没有资源的版本；Windows 列出有 `windows-amd64` 资源的版本。
   Windows arm64 和 386 不支持。
 - **Windows CPython 安装包：** 当前架构有 EXE 或 MSI 的稳定版本。只有源码的
   安全版本不在列表里，2.5 以前的版本也不列出；预发布安装包的文件名匹配不上稳定

@@ -53,8 +53,8 @@ The available versions depend on the platform:
 
 | Platform | Default source | Versions |
 | --- | --- | --- |
-| Linux | uv-build archive for CPython when the index has the version, otherwise a pyenv source build; Oracle archive for GraalPy | every release pyenv knows, including GraalPy, PyPy and Conda, plus CPython releases only uv-build lists |
-| macOS | uv-build archive for CPython when the index has the version, otherwise a pyenv source build; Oracle archive for GraalPy | every release pyenv knows, including GraalPy, PyPy and Conda, plus CPython releases only uv-build lists |
+| Linux | uv-build archive for CPython when the index has the version, otherwise a pyenv source build; Oracle archive for GraalPy | every release pyenv knows, including PyPy and Conda, and the GraalPy releases that can be installed on the platform, plus CPython releases only uv-build lists |
+| macOS | uv-build archive for CPython when the index has the version, otherwise a pyenv source build; Oracle archive for GraalPy | every release pyenv knows, including PyPy and Conda, and the GraalPy releases that can be installed on the platform, plus CPython releases only uv-build lists |
 | Windows | python.org installer for CPython; Oracle zip for GraalPy | stable CPython installers for the architecture, plus GraalPy amd64 releases |
 
 On Windows, source-only security releases and pre-release or free-threaded

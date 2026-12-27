@@ -17,6 +17,9 @@
   所以之前检查了 0 个文件。现在用 `find -perm -100` 列出脚本；`find` 失败时，警告里会带上它自己的错误信息。
 - macOS 上，`vfox link --detect python` 现在只把 python.org 的 Python 列出一次，后缀为 `-pythonorg`，
   不再另外列为 `-local` 或 `-system`。Intel Mac 上 Homebrew 的 Python 现在是 `-brew`，不再是 `-local`。
+- Linux 和 macOS 上，`vfox search python` 只列出当前平台能安装的 GraalPy 版本名。`graalpy-23.0.0`
+  现在可以安装，`graalpy-dev` 不再列出。这项检查会从 GitHub API 读取 GraalPy 发布列表，每次列出版本
+  多一个请求。见 [GraalPy](graalpy.md)。
 
 ## 0.6.5
 
