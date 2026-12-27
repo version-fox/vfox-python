@@ -17,7 +17,9 @@ What it changes:
 - On Windows, installers are downloaded from
   `<mirror>/<version>/python-<version>-<arch>.exe`, or from
   `<mirror>/<version>/python-<version>.<arch>.msi` when python.org publishes
-  only an MSI.
+  only an MSI. The file must be the one python.org publishes for that version: see
+  [the installer check](platforms.md#windows). A repackaged or re-signed installer
+  stops the install with `Installer rejected`.
 - On Linux and macOS, the plugin gives python-build the mirror through
   `PYTHON_BUILD_MIRROR_URL`, so the source archive comes from the mirror.
 - The `PreInstall` check for a source release asks the mirror, not python.org.
@@ -32,8 +34,9 @@ verification for the source build on Linux and macOS: python-build still checks
 each source archive against the checksum recorded in pyenv's definition, and a
 mirror that serves different bytes fails the build with a checksum mismatch.
 
-On Windows, the plugin does not verify the installer it downloads before it
-unpacks and runs it. Only use a mirror you trust.
+On Windows, the plugin checks the installer before it unpacks and runs it, as
+described in [Platforms](platforms.md#windows). A mirror that changes the file fails
+the install with `Installer rejected`.
 
 ### What the mirror needs
 

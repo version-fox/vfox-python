@@ -8,6 +8,11 @@
   installer, not only for uv-build archives. The registry entry of a copy describes
   the installed Python under the name of the copy. On Windows, `PATH` now always gets
   both the install directory and its `bin`, so a GraalPy copy is found by any name.
+- On Windows, a python.org installer is checked before it is unpacked or run. It needs a
+  valid signature by the Python Software Foundation and must be for the requested version
+  and architecture; the unsigned installers of 2.5 to 2.5.2 are compared with a pinned
+  SHA-256. A mirror that serves any other file now fails the install with
+  `Installer rejected`. See [Platforms](platforms.md#windows).
 - The version list now places a pre-release or free-threaded build whose final
   release is not listed after every final release. vfox resolves `@latest` from the
   first entry before PreInstall runs, so `vfox install python@latest` now installs
