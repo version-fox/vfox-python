@@ -194,9 +194,11 @@ function pep514.register(ctx)
         return
     end
 
-    local version = sdkInfo.version
-    local path = installPrefix(sdkInfo.path, version)
-    local subkey = registrySubkey(version, RUNTIME.archType)
+    -- The tag follows the installed name, which is all PreUninstall knows. The values
+    -- describe the Python itself, so a copy with another name needs its version.
+    local version = resolvedVersion(sdkInfo)
+    local path = installPrefix(sdkInfo.path, sdkInfo.version)
+    local subkey = registrySubkey(sdkInfo.version, RUNTIME.archType)
 
     print("Registering Python " .. version .. " with the Python launcher...")
     local tagValues, installValues = registryValues(version, path)

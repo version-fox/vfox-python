@@ -108,14 +108,18 @@ looked up.
   PowerShell on Windows, through `os.execute`, which plugin tests disable. The tests
   that make an index fail replace it, and `tests/index_retry_test.lua` checks both
   commands.
-- `note = "uv-build"`, `"GraalPy"` or `"GraalPy Community"` is shown by vfox.
+- `note` is the source and the resolved version, such as `uv-build: 3.12.16`,
+  `GraalPy: graalpy-24.2.0`, `python-build: 3.11.8` or `python.org: 3.12.10`.
+  PostInstall reads the version from it.
 
 ### PostInstall
 
 `ctx.rootPath` is the version directory
 (`<vfox home>/cache/python/v-<version>`), and `ctx.sdkInfo["python"]` has the
 `python-<version>` directory inside it (`path`), where Python is installed, and
-the name (`version`).
+the name (`version`). For a copy made with `vfox install --as <name>`, `version`
+is that name, so the hook takes the Python version from `note`
+(`resolvedVersion`).
 
 - On Linux and macOS, pyenv is cloned into `ctx.rootPath .. "/pyenv"` and
   `python-build <version> <path>` runs. The clone is removed afterwards.
@@ -129,7 +133,7 @@ the name (`version`).
   pip shims if the launchers are missing.
 - In uv-build mode, and in the default mode when PreInstall returned an archive,
   vfox has already unpacked the archive. PostInstall takes the archive path when
-  the note that PreInstall set is `uv-build`; vfox passes the note on in `sdkInfo`,
+  the note that PreInstall set starts with `uv-build`; vfox passes the note on in `sdkInfo`,
   so PostInstall does not ask the index again. A source build stops if a Python
   already sits in the install path: vfox clears the directory of a failed or
   interrupted install, so that Python came from an archive, and building over it
@@ -140,7 +144,7 @@ the name (`version`).
 - Unless `VFOX_PYTHON_REGISTER_PY_LAUNCHER` is `0`, `false`, `no` or `off`, the
   hook registers the version under `HKCU\Software\Python\VersionFox\<tag>`
   following PEP 514. The tag is
-  the full version, with `-32`/`-arm64` for non-default architectures; several
+  the installed name, with `-32`/`-arm64` for non-default architectures; several
   patch releases can coexist. It never writes `PythonCore`. For GraalPy,
   `SysVersion` is the Python language version and the optional
   `WindowedExecutablePath` is omitted.
@@ -179,9 +183,10 @@ run again, instead of printing "Now using" for a broken install.
 
 - Unix: `PATH = ctx.path .. "/bin"`; for GraalPy, `<prefix>/bin` with the
   prefix resolved from the extracted archive.
-- Windows CPython: `PATH = ctx.path` and `PATH = ctx.path .. "\\Scripts"`.
-- Windows GraalPy: `PATH = <prefix>\\bin` and `PATH = <prefix>\\Scripts`, where
-  `<prefix>` is resolved from the extracted archive.
+- Windows: `PATH = <prefix>`, `PATH = <prefix>\\bin` and `PATH = <prefix>\\Scripts`,
+  with the prefix resolved as above. CPython has `python.exe` in the first directory
+  and GraalPy in the second. Both are always returned: a copy can have any name, and
+  for `vfox use -g` vfox calls the hook before it creates the link in `ctx.path`.
 
 A linked system Python at `/usr` therefore puts `/usr/bin` on `PATH`, where the
 command is `python3`, not `python`. The plugin does not create aliases in a

@@ -170,7 +170,10 @@ for _, mode in ipairs(modes) do
         mode.name .. ": PreInstall latest chose " .. tostring(latest.version) .. ", Available[1] is " .. names[1]
     )
     if mode.archive then
-        assert(latest.note == "uv-build", mode.name .. ": latest must take the archive, note=" .. tostring(latest.note))
+        assert(
+            latest.note == "uv-build: " .. latest.version,
+            mode.name .. ": latest must take the archive, note=" .. tostring(latest.note)
+        )
     else
         assert(
             latest.url == nil or latest.url == "",
@@ -181,7 +184,7 @@ for _, mode in ipairs(modes) do
     local pre = plugin:PreInstall({ version = "3.16.0a3" })
     assert(pre.version == "3.16.0a3", mode.name .. ": exact pre-release resolved to " .. tostring(pre.version))
     if mode.archive then
-        assert(pre.note == "uv-build", mode.name .. ": pre-release must take its archive")
+        assert(pre.note == "uv-build: " .. pre.version, mode.name .. ": pre-release must take its archive")
     end
 end
 

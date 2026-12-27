@@ -16,7 +16,12 @@ require("util")
 local pep514 = require("pep514")
 function PLUGIN:PostInstall(ctx)
     local result
-    local version = ctx.sdkInfo["python"].version
+    local sdkInfo = ctx.sdkInfo["python"]
+    -- The name differs from the version for a copy made with `vfox install --as`.
+    -- The installers need the version; the registry entry needs both.
+    local name = sdkInfo.version
+    local version = resolvedVersion(sdkInfo)
+    sdkInfo.version = version
     if isGraalPyVersion(version) and parseGraalPyVersion(version) then
         result = graalPyInstall(ctx)
     elseif useUvBuild() or uvBuildNoteArchive(ctx) then
@@ -27,6 +32,7 @@ function PLUGIN:PostInstall(ctx)
         result = linuxCompile(ctx)
     end
 
+    sdkInfo.version = name
     pep514.register(ctx)
     return result
 end

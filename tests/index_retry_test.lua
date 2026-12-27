@@ -147,7 +147,7 @@ assert(sent == 1 and paused == "", "sent " .. sent .. ", paused " .. paused)
 ok, result, sent, paused = run({ { status = 503 }, OK }, function()
     return plugin:PreInstall({ version = "3.12.16" })
 end)
-assert(ok and result.note == "uv-build" and result.sha256 == SHA, tostring(result))
+assert(ok and result.note == "uv-build: " .. result.version and result.sha256 == SHA, tostring(result))
 assert(sent == 2 and paused == "1", "sent " .. sent .. ", paused " .. paused)
 
 -- A Retry-After in seconds replaces the fixed wait, whatever the case of its name.

@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- `vfox install --as <name>` now works for source builds, GraalPy and the python.org
+  installer, not only for uv-build archives. The registry entry of a copy describes
+  the installed Python under the name of the copy. On Windows, `PATH` now always gets
+  both the install directory and its `bin`, so a GraalPy copy is found by any name.
 - The version list now places a pre-release or free-threaded build whose final
   release is not listed after every final release. vfox resolves `@latest` from the
   first entry before PreInstall runs, so `vfox install python@latest` now installs

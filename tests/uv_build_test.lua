@@ -105,7 +105,7 @@ assert(available[3].version == "3.13.1t", available[3].version)
 
 local package = plugin:PreInstall({ version = "3.12.8" })
 assert(package.version == "3.12.8", package.version)
-assert(package.note == "uv-build", tostring(package.note))
+assert(package.note == "uv-build: " .. package.version, tostring(package.note))
 assert(
     package.url
         == "https://mirror.example/20241016/cpython-3.12.8%2B20241016-x86_64-unknown-linux-musl-install_only_stripped.tar.gz",
