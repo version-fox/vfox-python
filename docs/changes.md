@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- On Windows, a uv-build install now has `python3.exe`, `python312.exe` and
+  `python3.12.exe` (for 3.12) and the matching `pythonw` names, so `python3` runs the
+  selected version.
 - `vfox install --as <name>` now works for source builds, GraalPy and the python.org
   installer, not only for uv-build archives. The registry entry of a copy describes
   the installed Python under the name of the copy. On Windows, `PATH` now always gets
