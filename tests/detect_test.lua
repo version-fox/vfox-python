@@ -17,14 +17,18 @@
 -- cannot read must all stay out of the result.
 local test = require("vfox.test")
 
+local legacyHome = "/home/test/.version-fox"
+local managed = legacyHome .. "/cache/python/v-3.15.3/python-3.15.3"
 local uv = "/home/test/.local/share/uv/python"
 local plugin = test.load({
     os = "linux",
     arch = "amd64",
     env = {
         HOME = "/home/test",
-        PATH = "/usr/local/bin:/usr/bin:/opt/graalpy-24.2.0/bin:/opt/graalpy-community-24.2.0/bin:/opt/graalpy3.13-25.5.5/bin:/home/test/.vfox/sdks/python/v-3.12.9/bin:/home/test/project/.venv/bin",
-        VFOX_HOME = "/home/test/.vfox",
+        PATH = "/usr/local/bin:/usr/bin:/opt/graalpy-24.2.0/bin:/opt/graalpy-community-24.2.0/bin:/opt/graalpy3.13-25.5.5/bin:/home/test/.vfox/sdks/python/v-3.12.9/bin:/home/test/project/.venv/bin:"
+            .. managed
+            .. "/bin",
+        VFOX_HOME = false,
         XDG_DATA_HOME = false,
         -- GitHub Actions passes empty strings for unset values; the default
         -- roots under HOME must still be used.
@@ -61,7 +65,9 @@ local function install(executable, version, prefix, base, resolved, flags)
     return output(version, prefix, base, resolved or executable, flags)
 end
 
+local executable = managed .. "/bin/python3"
 local outputs = {
+    [executable] = install(executable, "3.15.3", managed),
     ["/usr/bin/python3"] = install("/usr/bin/python3", "3.12.3", "/usr", "/usr", "/usr/bin/python3.12"),
     ["/usr/bin/python"] = install("/usr/bin/python", "3.12.3", "/usr", "/usr", "/usr/bin/python3.12"),
     ["/usr/local/bin/python3"] = install(
@@ -189,7 +195,20 @@ io.popen = function(command, mode)
     return handle({})
 end
 
+local pluginDirectory = RUNTIME.pluginDirPath
+RUNTIME.pluginDirPath = legacyHome .. "/plugin/python"
+for _, item in ipairs(plugin:Detect({})) do
+    assert(item.path ~= managed, "Detect offered a managed interpreter from the plugin layout")
+end
+-- Exercise fallback independently of the location in which the suite is cloned.
+RUNTIME.pluginDirPath = "/tmp/vfox-detect-fixture"
+files[legacyHome .. "/."] = true
+for _, item in ipairs(plugin:Detect({})) do
+    assert(item.path ~= managed, "Detect offered a managed interpreter from the legacy home fallback")
+end
+
 local found = plugin:Detect({})
+RUNTIME.pluginDirPath = pluginDirectory
 assert(#found == 9, tostring(#found))
 local by_version = {}
 for _, item in ipairs(found) do
@@ -243,5 +262,66 @@ assert(python_version.find_installed({ ["3.12.8-system"] = true }, "3.12.8") == 
 assert(
     python_version.find_installed({ ["3.11.9-system"] = true, ["3.12.3-system"] = true }, "system") == "3.12.3-system"
 )
+
+-- Keep all root-selection guards sensitive to regressions, including the
+-- default root's cache (not only its sdks directory).
+local originalGetenv = os.getenv
+local overrides = {}
+os.getenv = function(name)
+    if overrides[name] ~= nil then
+        return overrides[name]
+    end
+    return originalGetenv(name)
+end
+RUNTIME.pluginDirPath = "/tmp/vfox-detect-fixture"
+local modernHome = "/home/test/.vfox"
+local modernManaged = modernHome .. "/cache/python/v-3.15.4/python-3.15.4"
+local customHome = "/opt/custom-vfox"
+local customManaged = customHome .. "/cache/python/v-3.15.5/python-3.15.5"
+local relativeManaged = ".version-fox/cache/python/v-3.15.6/python-3.15.6"
+for _, pair in ipairs({
+    { modernManaged, "3.15.4" },
+    { customManaged, "3.15.5" },
+    { relativeManaged, "3.15.6" },
+}) do
+    local candidate = pair[1] .. "/bin/python3"
+    outputs[candidate] = install(candidate, pair[2], pair[1])
+end
+local testPath = table.concat({
+    "/usr/bin",
+    managed .. "/bin",
+    modernManaged .. "/bin",
+    customManaged .. "/bin",
+    relativeManaged .. "/bin",
+}, ":")
+overrides.PATH = testPath
+local function offered()
+    local result = {}
+    for _, item in ipairs(plugin:Detect({})) do
+        result[item.path] = true
+    end
+    assert(result["/usr"], "A real system Python must remain detectable")
+    return result
+end
+files[legacyHome .. "/."] = true
+files[modernHome .. "/."] = true
+local both = offered()
+assert(not both[managed], "The legacy root takes precedence when both homes exist")
+assert(not both[modernManaged], "The modern root cache must always be filtered")
+assert(both[customManaged], "An unconfigured custom directory is not vfox-managed")
+overrides.VFOX_HOME = customHome
+local configured = offered()
+assert(not configured[customManaged], "VFOX_HOME must select the configured managed root")
+overrides.VFOX_HOME = false
+files[legacyHome .. "/."] = nil
+local modern = offered()
+assert(not modern[modernManaged], "The modern home fallback must filter its cache")
+overrides.HOME = ""
+overrides.USERPROFILE = ""
+files[".version-fox/."] = true
+local noHome = offered()
+assert(noHome[relativeManaged], "An empty HOME must not select a relative legacy root")
+os.getenv = originalGetenv
+RUNTIME.pluginDirPath = pluginDirectory
 
 print("PASS: Linux Detect sources, names, vfox and venv filtering")
