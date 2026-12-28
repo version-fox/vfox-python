@@ -2296,6 +2296,18 @@ function fixShebangLines(installPath)
     return fixShebangForVersion(installPath, nil)
 end
 
+-- Whether a pipe close means the command failed. GopherLua returns the
+-- numeric exit status; Lua 5.4 returns true, or nil with "exit" and a code.
+local function pipeFailed(ok, reason, code)
+    if ok == nil or ok == false then
+        return not (reason == "exit" and code == 0)
+    end
+    if type(ok) == "number" then
+        return ok ~= 0
+    end
+    return false
+end
+
 -- Fix shebang lines for a specific Python version installation
 function fixShebangForVersion(installPath, version)
     local versionInfo = version and (" for version " .. version) or ""
@@ -2312,11 +2324,13 @@ function fixShebangForVersion(installPath, version)
     end
     binDirCheck:close()
 
-    -- Use find command to get all files in bin directory (macOS compatible)
-    local findCmd = "find " .. shellQuote(binPath) .. " -type f -perm +111 2>/dev/null"
+    -- List executable files in bin with -perm -u+x, which GNU find and
+    -- BSD/macOS find both accept. Keep find's error visible instead of
+    -- sending it to /dev/null.
+    local findCmd = "find " .. shellQuote(binPath) .. " -type f -perm -u+x"
     local findResult = io.popen(findCmd)
     if not findResult then
-        print("Could not scan bin directory, skipping shebang fix")
+        print("Warning: could not list executable files in " .. binPath .. ", skipping shebang fix")
         return false, 0
     end
 
@@ -2345,7 +2359,33 @@ function fixShebangForVersion(installPath, version)
         end
     end
 
-    findResult:close()
+    local closeOk, closeReason, closeCode = findResult:close()
+    if pipeFailed(closeOk, closeReason, closeCode) then
+        print("Warning: failed to list executable files in " .. binPath .. ", skipping shebang fix")
+        return false, 0
+    end
+    if checkedCount == 0 then
+        -- An empty list from find is only fine when bin really has no files.
+        local allResult = io.popen("find " .. shellQuote(binPath) .. " -type f")
+        local binHasFiles = false
+        if allResult then
+            for filePath in allResult:lines() do
+                if filePath and filePath ~= "" then
+                    binHasFiles = true
+                    break
+                end
+            end
+            allResult:close()
+        end
+        if binHasFiles then
+            print(
+                "Warning: no executable files found in "
+                    .. binPath
+                    .. " though the directory has files; shebang fix skipped"
+            )
+            return false, 0
+        end
+    end
     print(
         "Shebang fix completed"
             .. versionInfo
