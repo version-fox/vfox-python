@@ -39,6 +39,26 @@ end
 local result = parse("python-version", { "3.12.9", "3.12.8-system", "3.11.9" })
 assert(result.version == "3.12.9", tostring(result.version))
 
+-- Windows PowerShell 5.1 writes a BOM with UTF8, Unicode and BigEndianUnicode.
+local open = io.open
+for encoding, content in pairs({
+    utf8 = "\239\187\1913.12\r\n",
+    utf16le = "\255\2543\000.\0001\0002\000\r\000\n\000",
+    -- The first line is a comment containing U+4E0A, whose low byte looks like a newline.
+    utf16be = "\254\255\000#\078\010\000x\000\r\000\n\0003\000.\0001\0002",
+}) do
+    io.open = function()
+        local file = assert(io.tmpfile())
+        file:write(content)
+        file:flush()
+        file:seek("set")
+        return file
+    end
+    result = parse("python-version", { "3.12.10", "3.13.1" })
+    assert(result.version == "3.12.10", encoding .. ": " .. tostring(result.version))
+end
+io.open = open
+
 result = parse("python-version", { "3.12.8-system", "3.11.9" })
 assert(result.version == "3.12.8-system", tostring(result.version))
 
