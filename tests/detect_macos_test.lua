@@ -165,6 +165,19 @@ end
 assert(paths["3.13.1-pythonorg"] == framework, tostring(paths["3.13.1-pythonorg"]))
 assert(paths["3.13.1-opt"] == macports, tostring(paths["3.13.1-opt"]))
 
+-- Versioned formulae can be off PATH on both Intel and Apple Silicon.
+for _, root in ipairs({ "/usr/local", "/opt/homebrew" }) do
+    reset()
+    listings[root .. "/opt"] = { "python@3.13" }
+    local prefix = root .. "/Cellar/python@3.13/3.13.18/Frameworks/Python.framework/Versions/3.13"
+    local opt = root .. "/opt/python@3.13"
+    local exe = install(opt .. "/libexec/bin/python3", "3.13.18", opt .. "/Frameworks/Python.framework/Versions/3.13")
+    table.insert(outputs[exe], "REAL_PREFIX_HEX=" .. hex(prefix))
+    found = detect.find_all()
+    assert(#found == 1 and found[1].version == "3.13.18-brew", root)
+    assert(found[1].path == prefix)
+end
+
 -- On Linux the Intel Homebrew directories are ordinary /usr/local paths.
 RUNTIME.osType, OS_TYPE = "linux", "linux"
 for _, prefix in ipairs({ "/usr/local/opt/python3.12", "/usr/local/Cellar/python3.12/3.12.4" }) do

@@ -324,4 +324,30 @@ assert(noHome[relativeManaged], "An empty HOME must not select a relative legacy
 os.getenv = originalGetenv
 RUNTIME.pluginDirPath = pluginDirectory
 
+-- A versioned Homebrew formula has no unversioned commands in its bin.
+local brew = "/home/linuxbrew/.linuxbrew"
+local keg = brew .. "/Cellar/python@3.13/3.13.18_1"
+local shim = brew .. "/opt/python@3.13/libexec/bin/python3"
+listings[brew .. "/opt"] = { "python@3.13", "python@3.13-tools", "python@3.9", "python" }
+outputs[shim] = install(shim, "3.13.18", keg, keg, keg .. "/bin/python3.13")
+local other = brew .. "/opt/python@3.13-tools/libexec/bin/python3"
+outputs[other] = install(other, "3.8.1", brew .. "/Cellar/unrelated")
+local linked = {}
+for _, item in ipairs(plugin:Detect({})) do
+    linked[item.version] = item.path
+end
+assert(linked["3.13.18-brew"] == keg, "link the installed keg, not the floating opt symlink")
+assert(not linked["3.8.1-brew"], "an unrelated formula must not be probed")
+
+files[keg .. "/bin"] = true
+files[keg .. "/libexec/bin/python3"] = true
+local keys = plugin:EnvKeys({ path = keg, main = { version = "3.13.18-brew", path = keg } })
+assert(#keys == 2, "expose both python3.13 and python3")
+assert(keys[1].value == keg .. "/bin")
+assert(keys[2].value == keg .. "/libexec/bin")
+local global = plugin:EnvKeys({ path = "/next", main = { version = "3.13.18", path = keg } })
+assert(global[2].value == "/next/libexec/bin")
+local ordinary = plugin:EnvKeys({ path = "/usr", main = { version = "3.12.3-system" } })
+assert(#ordinary == 1 and ordinary[1].value == "/usr/bin")
+
 print("PASS: Linux Detect sources, names, vfox and venv filtering")
