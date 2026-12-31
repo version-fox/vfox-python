@@ -14,27 +14,42 @@
 
 local python_version = require("python_version")
 
+-- Windows PowerShell writes UTF-16 by default when redirecting output.
+-- Only ASCII characters can form version names. Keep non-ASCII code units
+-- distinct from ASCII so their low bytes cannot turn into digits or newlines.
+local function decode_version_file(content)
+    local bom = content:sub(1, 2)
+    if bom ~= "\255\254" and bom ~= "\254\255" then
+        return (content:gsub("^\239\187\191", ""))
+    end
+    if #content % 2 ~= 0 then
+        return ""
+    end
+    local little_endian = bom == "\255\254"
+    local decoded = content:sub(3):gsub("(.)(.)", function(first, second)
+        local low = little_endian and first or second
+        local high = little_endian and second or first
+        return high == "\000" and low:byte() < 128 and low or "?"
+    end)
+    return decoded
+end
+
 --- Reads the first request in a .python-version file. pyenv, uv and asdf all
 --- write one version per line; blank lines and comments are skipped.
 local function read_request(filepath)
-    local file = io.open(filepath, "r")
+    local file = io.open(filepath, "rb")
     if not file then
         return nil
     end
-    local request
-    while true do
-        local line = file:read("*l")
-        if line == nil then
-            break
-        end
+    local content = file:read("*a") or ""
+    file:close()
+    for line in decode_version_file(content):gmatch("[^\n]+") do
         line = line:gsub("^%s+", ""):gsub("%s+$", "")
         if line ~= "" and line:sub(1, 1) ~= "#" then
-            request = line
-            break
+            return line
         end
     end
-    file:close()
-    return request
+    return nil
 end
 
 --- Selects the installed Python a .python-version file names, so a project

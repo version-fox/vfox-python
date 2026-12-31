@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- vfox now selects the Python version specified in `.python-version` even when
+  PowerShell writes the file with a UTF-8 or UTF-16 byte order mark (BOM).
 - `vfox link --detect python` finds versioned Homebrew formulas such as
   `python@3.13` on macOS and Linux. Selecting one puts its `python3` on
   `PATH` even when Homebrew keeps it in `libexec/bin`.
