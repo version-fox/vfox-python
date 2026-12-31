@@ -113,16 +113,18 @@ assert(found[1].path == framework, found[1].path)
 assert(found[1].note == "python.org installer", found[1].note)
 
 -- Intel Homebrew installs under /usr/local/opt or /usr/local/Cellar, not /opt/homebrew.
-for _, prefix in ipairs({
-    "/usr/local/opt/python@3.13/Frameworks/Python.framework/Versions/3.13",
-    "/usr/local/Cellar/python@3.13/3.13.1/Frameworks/Python.framework/Versions/3.13",
+local optPrefix = "/usr/local/opt/python@3.13/Frameworks/Python.framework/Versions/3.13"
+local cellar = "/usr/local/Cellar/python@3.13/3.13.1"
+for prefix, expected in pairs({
+    [optPrefix] = optPrefix,
+    [cellar .. "/Frameworks/Python.framework/Versions/3.13"] = cellar,
 }) do
     reset()
     install("/usr/local/bin/python3", "3.13.1", prefix)
     found = detect.find_all()
     assert(#found == 1, tostring(#found))
     assert(found[1].version == "3.13.1-brew", found[1].version)
-    assert(found[1].path == prefix, found[1].path)
+    assert(found[1].path == expected, found[1].path)
     assert(found[1].note == "Homebrew", found[1].note)
 end
 
@@ -164,6 +166,27 @@ for _, item in ipairs(found) do
 end
 assert(paths["3.13.1-pythonorg"] == framework, tostring(paths["3.13.1-pythonorg"]))
 assert(paths["3.13.1-opt"] == macports, tostring(paths["3.13.1-opt"]))
+
+-- Versioned formulae can be off PATH on both Intel and Apple Silicon.
+for _, root in ipairs({ "/usr/local", "/opt/homebrew" }) do
+    reset()
+    listings[root .. "/opt"] = { "python@3.13" }
+    local keg = root .. "/Cellar/python@3.13/3.13.18_1"
+    local prefix = keg .. "/Frameworks/Python.framework/Versions/3.13"
+    local opt = root .. "/opt/python@3.13"
+    local exe = install(opt .. "/libexec/bin/python3", "3.13.18", opt .. "/Frameworks/Python.framework/Versions/3.13")
+    table.insert(outputs[exe], "REAL_PREFIX_HEX=" .. hex(prefix))
+    -- Versioned formulae can have only python3.13 in the framework's bin.
+    files[prefix .. "/bin/python3.13"] = true
+    files[keg .. "/libexec/bin/python3"] = true
+    found = detect.find_all()
+    assert(#found == 1 and found[1].version == "3.13.18-brew", root)
+    assert(found[1].path == keg, found[1].path)
+    local keys = plugin:EnvKeys({ path = found[1].path, main = found[1] })
+    assert(#keys == 2, "python3 must be reachable outside the framework")
+    assert(keys[1].value == keg .. "/bin")
+    assert(keys[2].value == keg .. "/libexec/bin")
+end
 
 -- On Linux the Intel Homebrew directories are ordinary /usr/local paths.
 RUNTIME.osType, OS_TYPE = "linux", "linux"

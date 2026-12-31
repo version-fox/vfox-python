@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- `vfox link --detect python` finds versioned Homebrew formulas such as
+  `python@3.13` on macOS and Linux. Selecting one puts its `python3` on
+  `PATH` even when Homebrew keeps it in `libexec/bin`.
 - Detect no longer offers a Python under `~/.version-fox/cache` as an external installation.
 - On Windows, a uv-build install now has `python3.exe`, `python312.exe` and
   `python3.12.exe` (for 3.12) and the matching `pythonw` names, so `python3` runs the

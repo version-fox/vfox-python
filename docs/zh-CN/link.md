@@ -33,7 +33,7 @@ python` 会标出链接进来的版本，`vfox info --json python@<版本>` 会�
 | mise | `$MISE_DATA_DIR/installs/python`，默认 `~/.local/share/mise/installs/python` | `-mise` |
 | Conda | `CONDA_PREFIX`、`~/miniconda3`、`~/anaconda3`、`~/miniforge3`、`~/mambaforge`、`/opt/conda`、`/opt/miniconda3`、`/opt/miniforge3` | `-conda` |
 | Linux 系统 | `/usr`、`/usr/local`、`/opt/python` | `-system`、`-local`、`-opt` |
-| Homebrew | `/opt/homebrew`、`/home/linuxbrew/.linuxbrew`；Intel Mac 上还包括 `/usr/local/bin` 里属于 `/usr/local/Cellar` 或 `/usr/local/opt/python*` 的 Python | `-brew` |
+| Homebrew | `/opt/homebrew`、`/home/linuxbrew/.linuxbrew`；Intel Mac 上还包括 `/usr/local/bin` 里属于 `/usr/local/Cellar` 或 `/usr/local/opt/python*` 的 Python。检测时还会检查这些前缀下的版本化公式 `opt/python@X.Y`。如果所选安装的 `python3` 位于 `libexec/bin`，则会把该目录和 `bin` 一起加入 `PATH`。 | `-brew` |
 | Nix 和 Snap | `PATH` 上位于 `/nix/store` 或 `/snap` 的解释器 | `-nix`、`-snap` |
 | macOS python.org | `/Library/Frameworks/Python.framework/Versions/*`，通过 `/usr/local/bin` 找到时也一样 | `-pythonorg` |
 | Windows python.org | `%LOCALAPPDATA%\Programs\Python\Python*`、`%ProgramFiles%\Python*`、`%ProgramFiles(x86)%\Python*`、`C:\Python*` | `-pythonorg` |

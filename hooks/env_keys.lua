@@ -41,11 +41,15 @@ function PLUGIN:EnvKeys(ctx)
         }
     else
         local prefix = resolvePythonInstallPath(mainPath, version)
-        return {
-            {
-                key = "PATH",
-                value = prefix .. "/bin",
-            },
-        }
+        local paths = { { key = "PATH", value = prefix .. "/bin" } }
+        -- Homebrew keeps python3.X in bin and may provide python3 only in libexec/bin.
+        -- Check the installed path even when the selection link has not been made yet.
+        local installed = (ctx.main and ctx.main.path) or prefix
+        local python3 = io.open(installed .. "/libexec/bin/python3", "r")
+        if python3 then
+            python3:close()
+            paths[#paths + 1] = { key = "PATH", value = prefix .. "/libexec/bin" }
+        end
+        return paths
     end
 end
