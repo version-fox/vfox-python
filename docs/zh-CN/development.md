@@ -135,8 +135,10 @@ Windows 上钩子直接返回，上面的检查都不运行。Unix 上，安装�
 
 ### EnvKeys
 
-- Unix：`PATH = ctx.path .. "/bin"`；GraalPy 用 `<prefix>/bin`，prefix 从
-  解压目录里解析。
+- 在 Unix 上，`EnvKeys` 将 `<prefix>/bin` 加入 `PATH`。CPython 的 prefix 是
+  `ctx.path`，GraalPy 的 prefix 从解压目录里解析。如果安装目录下的
+  `libexec/bin/python3` 可读，钩子还会将 `<prefix>/libexec/bin` 加入 `PATH`，
+  这样 `python3` 和 `pip3` 就能使用通过 Homebrew 安装的指定版本。
 - Windows：`PATH = <prefix>`、`PATH = <prefix>\\bin` 和 `PATH = <prefix>\\Scripts`，prefix 的
   解析方式同上。CPython 的 `python.exe` 在第一个目录，GraalPy 的在第二个。两个目录总是都返回：
   副本可以叫任何名字，而 `vfox use -g` 时 vfox 会先调用这个钩子，再创建 `ctx.path` 处的链接。

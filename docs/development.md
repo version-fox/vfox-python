@@ -187,8 +187,11 @@ run again, instead of printing "Now using" for a broken install.
 
 ### EnvKeys
 
-- Unix: `PATH = ctx.path .. "/bin"`; for GraalPy, `<prefix>/bin` with the
-  prefix resolved from the extracted archive.
+- On Unix, `EnvKeys` adds `<prefix>/bin` to `PATH`. The prefix is `ctx.path`
+  for CPython and is resolved from the extracted archive for GraalPy.
+  If the installation has a readable `libexec/bin/python3`, the hook also
+  adds `<prefix>/libexec/bin` so that `python3` and `pip3` select the
+  versioned Homebrew installation.
 - Windows: `PATH = <prefix>`, `PATH = <prefix>\\bin` and `PATH = <prefix>\\Scripts`,
   with the prefix resolved as above. CPython has `python.exe` in the first directory
   and GraalPy in the second. Both are always returned: a copy can have any name, and

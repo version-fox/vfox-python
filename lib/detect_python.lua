@@ -287,6 +287,8 @@ local QUERY = 'exec("'
         "        pass",
         "print('ABIFLAGS=' + getattr(sys, 'abiflags', ''))",
         "emit('PREFIX', sys.prefix)",
+        "if '/opt/python@' in sys.prefix:",
+        "    emit('REAL_PREFIX', os.path.realpath(sys.prefix))",
         "emit('BASE_PREFIX', getattr(sys, 'base_prefix', sys.prefix))",
         "executable = sys.executable or ''",
         "emit('EXECUTABLE', os.path.realpath(executable) if executable else '')",
@@ -360,6 +362,11 @@ local function query(executable)
     -- is, and it is found on its own.
     if basePrefix ~= "" and normalize(prefix) ~= normalize(basePrefix) then
         return nil
+    end
+    -- A Homebrew opt symlink can point to a different version after an upgrade.
+    local realPrefix = decode_hex(fields.REAL_PREFIX_HEX)
+    if realPrefix:match("/Cellar/python@%d+%.%d+/") then
+        prefix = realPrefix
     end
     if is_vfox_path(prefix) then
         return nil
@@ -536,7 +543,11 @@ local function known_roots()
         add_root(roots, "/opt", "opt", "children", "^graalpy")
         add_root(roots, "/opt/homebrew", "brew", "prefix")
         add_root(roots, "/home/linuxbrew/.linuxbrew", "brew", "prefix")
+        local formula = "^python@%d+%.%d+$"
+        add_root(roots, "/opt/homebrew/opt", "brew", "children", formula)
+        add_root(roots, "/home/linuxbrew/.linuxbrew/opt", "brew", "children", formula)
         if is_darwin() then
+            add_root(roots, "/usr/local/opt", "brew", "children", formula)
             add_root(roots, "/Library/Frameworks/Python.framework/Versions", "pythonorg", "children", "^%d+%.%d+$")
         end
     end
@@ -584,7 +595,13 @@ local function collect_candidates()
             if ok then
                 for _, child in ipairs(children) do
                     if root.pattern == nil or child:match(root.pattern) then
-                        add_executable(candidates, seen, executable_in(join(root.path, child)), root.source)
+                        local prefix = join(root.path, child)
+                        local executable = executable_in(prefix)
+                        if not executable and root.source == "brew" then
+                            -- A versioned formula can put python3 only in libexec/bin.
+                            executable = executable_in(join(prefix, "libexec"))
+                        end
+                        add_executable(candidates, seen, executable, root.source)
                     end
                 end
             end
@@ -603,6 +620,11 @@ function detect.find_all()
         local ok, found = pcall(query, candidate.executable)
         if ok and found then
             local source = source_for(found.prefix, candidate.source)
+            -- A Homebrew Python can report its framework directly or through opt.
+            -- EnvKeys needs the keg root to find libexec/bin/python3 in either case.
+            if source == "brew" then
+                found.prefix = found.prefix:match("^(.-/Cellar/python@%d+%.%d+/[^/]+)") or found.prefix
+            end
             local name = python_version.name(found.version, source)
             if python_version.is_valid_name(name) and not names[name] then
                 names[name] = true
