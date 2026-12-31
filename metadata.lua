@@ -42,6 +42,28 @@ PLUGIN.legacyFilenames = {
     ".python-version",
 }
 
+--- `vfox use` and `vfox doctor` warn when another python runs first. pyenv's
+--- shims and a Conda base environment are the two managers usually responsible;
+--- each hint matches part of the shadowing executable's path, in any case.
+PLUGIN.shadowHints = {
+    {
+        match = ".pyenv",
+        message = "pyenv's shims come before vfox's python. Move the `pyenv init` line in your shell profile before `vfox activate`, or remove it, then open a new shell.",
+    },
+    {
+        match = "conda",
+        message = "A Conda environment comes before vfox's python. Run `conda deactivate`, or disable base auto-activation with `conda config --set auto_activate_base false`, then open a new shell.",
+    },
+    {
+        match = "miniforge",
+        message = "A Conda environment comes before vfox's python. Run `conda deactivate`, or disable base auto-activation with `conda config --set auto_activate_base false`, then open a new shell.",
+    },
+    {
+        match = "mambaforge",
+        message = "A Conda environment comes before vfox's python. Run `conda deactivate`, or disable base auto-activation with `conda config --set auto_activate_base false`, then open a new shell.",
+    },
+}
+
 -- Some things that need user to be attention!
 PLUGIN.notes = {
     "Documentation: https://github.com/version-fox/vfox-python/blob/main/README.md",

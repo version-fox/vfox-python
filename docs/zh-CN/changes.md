@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- 当 pyenv 的 shims 或已激活的 Conda base 环境在 `PATH` 中排在 vfox 之前时，
+  `vfox use` 现在会说明如何把 `python` 交还给 vfox。
 - 即使 PowerShell 写入的 `.python-version` 文件带有 UTF-8 或 UTF-16 字节顺序标记（BOM），
   vfox 现在也能选中其中指定的 Python 版本。
 - 在 macOS 和 Linux 上，`vfox link --detect python` 现在能找到 `python@3.13` 等

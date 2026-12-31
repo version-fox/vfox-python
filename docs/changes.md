@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `vfox use` now explains how to hand `python` back when pyenv shims or an
+  activated Conda base environment come before vfox on `PATH`.
 - vfox now selects the Python version specified in `.python-version` even when
   PowerShell writes the file with a UTF-8 or UTF-16 byte order mark (BOM).
 - `vfox link --detect python` finds versioned Homebrew formulas such as
