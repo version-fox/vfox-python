@@ -113,6 +113,10 @@ echo 3.12 > .python-version
 echo graalpy-24.2.0 > .python-version
 ```
 
+执行 `vfox use` 后，如果 `PATH` 中排在前面的目录里还有另一个 `python`，vfox 会发出警告。插件会说明两种常见
+原因和做法：pyenv 的 shims（把 `pyenv init` 移到 `vfox activate` 之前，或删掉这一行），以及已激活的
+Conda base 环境（运行 `conda deactivate`，或运行 `conda config --set auto_activate_base false`）。
+
 ## uv
 
 在 Linux 和 macOS 上，CPython 安装在 uv-build 索引列出该版本时使用它的预编译包，因此不需要编译器或构建依赖。

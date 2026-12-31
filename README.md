@@ -120,6 +120,10 @@ echo 3.12 > .python-version
 echo graalpy-24.2.0 > .python-version
 ```
 
+After `vfox use`, vfox warns when another `python` comes first on `PATH`. The plugin explains the two usual
+causes: pyenv shims (move `pyenv init` before `vfox activate` or remove it) and an activated Conda base
+environment (`conda deactivate`, or `conda config --set auto_activate_base false`).
+
 ## uv
 
 On Linux and macOS, a CPython install takes the prebuilt uv-build archive when the
