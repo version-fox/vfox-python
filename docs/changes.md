@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- `vfox link --detect python` links the real directory of a mise Python, not a
+  version alias such as `3` or `latest` that moves with the next upgrade. An empty
+  `MISE_DATA_DIR` now falls back to `~/.local/share/mise`.
 - vfox now selects the Python version specified in `.python-version` even when
   PowerShell writes the file with a UTF-8 or UTF-16 byte order mark (BOM).
 - `vfox link --detect python` finds versioned Homebrew formulas such as

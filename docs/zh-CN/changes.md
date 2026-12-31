@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- `vfox link --detect python` 现在链接 mise Python 的真实目录，而不是 `3`、`latest`
+  这类会随下次升级移动的版本别名。`MISE_DATA_DIR` 为空时现在会回退到 `~/.local/share/mise`。
 - 即使 PowerShell 写入的 `.python-version` 文件带有 UTF-8 或 UTF-16 字节顺序标记（BOM），
   vfox 现在也能选中其中指定的 Python 版本。
 - 在 macOS 和 Linux 上，`vfox link --detect python` 现在能找到 `python@3.13` 等

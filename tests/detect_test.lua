@@ -155,6 +155,21 @@ outputs[pypy] = output("3.10.14", uv .. "/pypy3.10-7.3.15-linux-x86_64-gnu", nil
 outputs[pypy][2] = "IMPLEMENTATION=PyPy"
 listings["/home/test/.pyenv/versions"] = { "3.11.9" }
 
+-- mise keeps version aliases such as 3 -> 3.12.11, 3.12 -> 3.12.11 and
+-- latest -> 3.12.11 beside each install. They sort before the real directory,
+-- and the interpreter reports the real directory in REAL_PREFIX. Detect must
+-- record that directory, not a link that moves with the next upgrade.
+local mise = "/home/test/.local/share/mise/installs/python"
+local miseReal = mise .. "/3.12.11"
+listings[mise] = { "3", "3.12", "3.12.11", "latest" }
+for _, alias in ipairs({ "3", "3.12", "3.12.11", "latest" }) do
+    local aliasPrefix = mise .. "/" .. alias
+    local miseExecutable = aliasPrefix .. "/bin/python3"
+    files[miseExecutable] = true
+    outputs[miseExecutable] = output("3.12.11", aliasPrefix, nil, miseReal .. "/bin/python3")
+    table.insert(outputs[miseExecutable], "REAL_PREFIX_HEX=" .. hex(miseReal))
+end
+
 io.open = function(path, mode)
     if mode == "r" and files[path] then
         return {
@@ -209,7 +224,7 @@ end
 
 local found = plugin:Detect({})
 RUNTIME.pluginDirPath = pluginDirectory
-assert(#found == 9, tostring(#found))
+assert(#found == 10, tostring(#found))
 local by_version = {}
 for _, item in ipairs(found) do
     by_version[item.version] = item
@@ -221,6 +236,7 @@ assert(by_version["3.12.3-local"].path == "/usr/local", by_version["3.12.3-local
 assert(by_version["3.13.1-uv"].path == uv .. "/cpython-3.13.1-linux-x86_64-gnu")
 assert(by_version["3.14.0a4t-uv"].path == uv .. "/cpython-3.14.0a4-linux-x86_64-gnu")
 assert(by_version["3.11.9-pyenv"].path == "/home/test/.pyenv/versions/3.11.9")
+assert(by_version["3.12.11-mise"].path == miseReal, by_version["3.12.11-mise"].path)
 assert(by_version["3.10.14-conda"].path == "/opt/conda")
 assert(by_version["graalpy-24.2.0-opt"].path == "/opt/graalpy-24.2.0")
 assert(by_version["graalpy-community-24.2.0-opt"].path == "/opt/graalpy-community-24.2.0")
