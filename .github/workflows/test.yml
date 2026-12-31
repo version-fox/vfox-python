@@ -242,3 +242,51 @@ jobs:
             C:\Users\runneradmin\AppData\Local\Temp\MSI*.log
             C:\Windows\Temp\MSI*.log
           if-no-files-found: warn
+
+  mise-detect:
+    name: Detect after a real mise install
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install vfox
+        env:
+          VFOX_VERSION: 1.1.0
+          VFOX_SHA256: 3b33c3c468b27bc17aecf0d6d3af24fe49fe204972984904a136a47b402a0ee4
+        run: |
+          archive="$RUNNER_TEMP/vfox.tar.gz"
+          curl --fail --silent --show-error --location --output "$archive" \
+            "https://github.com/version-fox/vfox/releases/download/v${VFOX_VERSION}/vfox_${VFOX_VERSION}_linux_x86_64.tar.gz"
+          echo "$VFOX_SHA256  $archive" | sha256sum --check
+          mkdir "$RUNNER_TEMP/vfox"
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP/vfox" --strip-components=1 \
+            "vfox_${VFOX_VERSION}_linux_x86_64/vfox"
+          echo "$RUNNER_TEMP/vfox" >> "$GITHUB_PATH"
+      - uses: jdx/mise-action@v5
+        with:
+          version: "2026.12.22"
+          install: false
+      - name: Install Python 3.12.11 with mise
+        run: mise install python@3.12.11
+      # mise keeps 3, 3.12 and latest next to each install as links to the full
+      # version directory. They sort before the real directory; only
+      # os.path.realpath(sys.prefix) tells Detect where the alias points.
+      - name: Link the real mise directory, not an alias
+        env:
+          VFOX_HOME: ${{ runner.temp }}/vfox-mise-home
+        run: |
+          mkdir -p "$VFOX_HOME"
+          ls -la "${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs/python"
+          zip -qr "$RUNNER_TEMP/python-plugin.zip" metadata.lua hooks lib
+          vfox add --source "$RUNNER_TEMP/python-plugin.zip"
+          output="$(vfox link --detect python -y 2>&1)"
+          printf '%s\n' "$output"
+          line="$(printf '%s\n' "$output" | grep -E '^[[:space:]]+python@3\.12\.11-mise[[:space:]]' | head -n 1)"
+          test -n "$line" || { echo "Detect did not offer python@3.12.11-mise" >&2; exit 1; }
+          path="$(printf '%s\n' "$line" | awk '{print $2}')"
+          case "$path" in
+            */installs/python/3.12.11) ;;
+            *) echo "Detect linked $path instead of installs/python/3.12.11" >&2; exit 1 ;;
+          esac

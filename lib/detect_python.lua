@@ -363,8 +363,10 @@ local function query(executable)
         return nil
     end
     -- A Homebrew opt symlink can point to a different version after an upgrade.
+    -- Only an opt path is replaced: a pyenv version that links to a Homebrew keg
+    -- stays the pyenv version, and mise resolves its aliases in find_all.
     local realPrefix = decode_hex(fields.REAL_PREFIX_HEX)
-    if realPrefix:match("/Cellar/python@%d+%.%d+/") then
+    if prefix:find("/opt/python@", 1, true) and realPrefix:match("/Cellar/python@%d+%.%d+/") then
         prefix = realPrefix
     end
     if is_vfox_path(prefix) then
