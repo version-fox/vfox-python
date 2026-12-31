@@ -287,8 +287,7 @@ local QUERY = 'exec("'
         "        pass",
         "print('ABIFLAGS=' + getattr(sys, 'abiflags', ''))",
         "emit('PREFIX', sys.prefix)",
-        "if '/opt/python@' in sys.prefix:",
-        "    emit('REAL_PREFIX', os.path.realpath(sys.prefix))",
+        "emit('REAL_PREFIX', os.path.realpath(sys.prefix))",
         "emit('BASE_PREFIX', getattr(sys, 'base_prefix', sys.prefix))",
         "executable = sys.executable or ''",
         "emit('EXECUTABLE', os.path.realpath(executable) if executable else '')",
@@ -364,8 +363,10 @@ local function query(executable)
         return nil
     end
     -- A Homebrew opt symlink can point to a different version after an upgrade.
+    -- Only an opt path is replaced: a pyenv version that links to a Homebrew keg
+    -- stays the pyenv version, and mise resolves its aliases in find_all.
     local realPrefix = decode_hex(fields.REAL_PREFIX_HEX)
-    if realPrefix:match("/Cellar/python@%d+%.%d+/") then
+    if prefix:find("/opt/python@", 1, true) and realPrefix:match("/Cellar/python@%d+%.%d+/") then
         prefix = realPrefix
     end
     if is_vfox_path(prefix) then
@@ -375,6 +376,7 @@ local function query(executable)
     return {
         version = version,
         prefix = prefix,
+        realPrefix = realPrefix,
         executable = resolved,
     }
 end
@@ -498,7 +500,7 @@ local function known_roots()
     add_root(roots, home, "system", "children", "^graalpy[%w%.%-]*$")
     add_root(
         roots,
-        join(env("MISE_DATA_DIR") or join(home, ".local/share/mise"), "installs/python"),
+        join(env_or("MISE_DATA_DIR", join(home, ".local/share/mise")), "installs/python"),
         "mise",
         "children"
     )
@@ -620,6 +622,12 @@ function detect.find_all()
         local ok, found = pcall(query, candidate.executable)
         if ok and found then
             local source = source_for(found.prefix, candidate.source)
+            -- mise keeps aliases such as 3 -> 3.12.11 beside each install, and
+            -- three of them sort before the real directory. Link the directory
+            -- the alias points at, so a later upgrade cannot move the version.
+            if source == "mise" and found.realPrefix ~= "" then
+                found.prefix = found.realPrefix
+            end
             -- A Homebrew Python can report its framework directly or through opt.
             -- EnvKeys needs the keg root to find libexec/bin/python3 in either case.
             if source == "brew" then

@@ -153,7 +153,31 @@ local pypy = uv .. "/pypy3.10-7.3.15-linux-x86_64-gnu/bin/python3"
 files[pypy] = true
 outputs[pypy] = output("3.10.14", uv .. "/pypy3.10-7.3.15-linux-x86_64-gnu", nil, pypy)
 outputs[pypy][2] = "IMPLEMENTATION=PyPy"
-listings["/home/test/.pyenv/versions"] = { "3.11.9" }
+-- A pyenv version can be a link to a Homebrew keg. It stays the pyenv version:
+-- only an opt/python@ prefix is replaced with the keg it points at, never a
+-- pyenv directory whose real path happens to be in a Cellar.
+local pyenvLinked = "/home/test/.pyenv/versions/3.13.7"
+local cellarKeg = "/home/linuxbrew/.linuxbrew/Cellar/python@3.13/3.13.7"
+listings["/home/test/.pyenv/versions"] = { "3.11.9", "3.13.7" }
+local pyenvExecutable = pyenvLinked .. "/bin/python3"
+files[pyenvExecutable] = true
+outputs[pyenvExecutable] = output("3.13.7", pyenvLinked, nil, cellarKeg .. "/bin/python3.13")
+table.insert(outputs[pyenvExecutable], "REAL_PREFIX_HEX=" .. hex(cellarKeg))
+
+-- mise keeps version aliases such as 3 -> 3.12.11, 3.12 -> 3.12.11 and
+-- latest -> 3.12.11 beside each install. They sort before the real directory,
+-- and the interpreter reports the real directory in REAL_PREFIX. Detect must
+-- record that directory, not a link that moves with the next upgrade.
+local mise = "/home/test/.local/share/mise/installs/python"
+local miseReal = mise .. "/3.12.11"
+listings[mise] = { "3", "3.12", "3.12.11", "latest" }
+for _, alias in ipairs({ "3", "3.12", "3.12.11", "latest" }) do
+    local aliasPrefix = mise .. "/" .. alias
+    local miseExecutable = aliasPrefix .. "/bin/python3"
+    files[miseExecutable] = true
+    outputs[miseExecutable] = output("3.12.11", aliasPrefix, nil, miseReal .. "/bin/python3")
+    table.insert(outputs[miseExecutable], "REAL_PREFIX_HEX=" .. hex(miseReal))
+end
 
 io.open = function(path, mode)
     if mode == "r" and files[path] then
@@ -180,7 +204,9 @@ local function handle(lines)
     }
 end
 
+local commands = {}
 io.popen = function(command, mode)
+    commands[#commands + 1] = command
     local directory = command:match("^ls %-1 '(.*)' 2>/dev/null$")
     if directory then
         return handle(listings[directory] or {})
@@ -209,11 +235,34 @@ end
 
 local found = plugin:Detect({})
 RUNTIME.pluginDirPath = pluginDirectory
-assert(#found == 9, tostring(#found))
+assert(#found == 11, tostring(#found))
 local by_version = {}
 for _, item in ipairs(found) do
     by_version[item.version] = item
 end
+
+-- The probe must report REAL_PREFIX for every interpreter, not only for a
+-- Homebrew opt prefix. The mise alias test below relies on the real probe
+-- sending it; the hand-written REAL_PREFIX_HEX fixture above cannot catch a
+-- guard that stops the probe from sending it.
+local probe
+for _, command in ipairs(commands) do
+    if command:find(" -E -s -c ", 1, true) then
+        probe = command
+        break
+    end
+end
+assert(probe ~= nil, "Detect probed no interpreter")
+-- Undo the shell quoting of the single quotes in the probe source.
+local probeSource = probe:gsub("'\\''", "'")
+assert(
+    probeSource:find("emit('REAL_PREFIX', os.path.realpath(sys.prefix))", 1, true),
+    "the probe must always emit REAL_PREFIX"
+)
+assert(
+    not probeSource:find("'/opt/python@' in sys.prefix", 1, true),
+    "the probe must not limit REAL_PREFIX to Homebrew opt prefixes"
+)
 
 assert(by_version["3.12.3-system"].path == "/usr", by_version["3.12.3-system"].path)
 assert(by_version["3.12.3-system"].note == "system package manager")
@@ -221,6 +270,13 @@ assert(by_version["3.12.3-local"].path == "/usr/local", by_version["3.12.3-local
 assert(by_version["3.13.1-uv"].path == uv .. "/cpython-3.13.1-linux-x86_64-gnu")
 assert(by_version["3.14.0a4t-uv"].path == uv .. "/cpython-3.14.0a4-linux-x86_64-gnu")
 assert(by_version["3.11.9-pyenv"].path == "/home/test/.pyenv/versions/3.11.9")
+assert(by_version["3.12.11-mise"].path == miseReal, by_version["3.12.11-mise"].path)
+-- A pyenv version that links to a Homebrew keg stays the pyenv version.
+local pyenvFound = by_version["3.13.7-pyenv"]
+assert(pyenvFound ~= nil, "a pyenv link to a keg must stay a pyenv entry")
+assert(pyenvFound.path == pyenvLinked, pyenvFound.path)
+assert(pyenvFound.note == "installed by pyenv")
+assert(by_version["3.13.7-brew"] == nil, "a pyenv link to a keg must not become a brew entry")
 assert(by_version["3.10.14-conda"].path == "/opt/conda")
 assert(by_version["graalpy-24.2.0-opt"].path == "/opt/graalpy-24.2.0")
 assert(by_version["graalpy-community-24.2.0-opt"].path == "/opt/graalpy-community-24.2.0")
