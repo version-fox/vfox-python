@@ -116,6 +116,10 @@ vfox link --detect python
 # 3.13.1-uv  ~/.local/share/uv/python/cpython-3.13.1-linux-x86_64-gnu
 ```
 
+**未发布。** uv 还会保留一个次版本链接。例如，`cpython-3.13-linux-x86_64-gnu`
+会随升级指向新的补丁版本。链接 `3.13.1-uv` 时，vfox 记录的是
+`cpython-3.13.1-linux-x86_64-gnu` 目录，所以升级后选中它仍然运行 3.13.1。
+
 安装仍然归 uv 所有。vfox 只是链接它，像别的版本一样选中它，卸载时只删链接。
 详见 [link.md](link.md)。
 

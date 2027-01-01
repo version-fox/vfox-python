@@ -289,8 +289,7 @@ local QUERY = "exec('''"
         "        pass",
         "print('ABIFLAGS=' + getattr(sys, 'abiflags', ''))",
         "emit('PREFIX', sys.prefix)",
-        "if '/opt/python@' in sys.prefix:",
-        "    emit('REAL_PREFIX', os.path.realpath(sys.prefix))",
+        "emit('REAL_PREFIX', os.path.realpath(sys.prefix))",
         "emit('BASE_PREFIX', getattr(sys, 'base_prefix', sys.prefix))",
         "executable = sys.executable or ''",
         "emit('EXECUTABLE', os.path.realpath(executable) if executable else '')",
@@ -367,16 +366,20 @@ local function query(executable)
     end
     -- A Homebrew opt symlink can point to a different version after an upgrade.
     local realPrefix = decode_hex(fields.REAL_PREFIX_HEX)
-    if realPrefix:match("/Cellar/python@%d+%.%d+/") then
+    if prefix:find("/opt/python@", 1, true) and realPrefix:match("/Cellar/python@%d+%.%d+/") then
         prefix = realPrefix
     end
     if is_vfox_path(prefix) then
+        return nil
+    end
+    if realPrefix ~= "" and realPrefix ~= prefix and (is_root(realPrefix) or is_vfox_path(realPrefix)) then
         return nil
     end
 
     return {
         version = version,
         prefix = prefix,
+        realPrefix = realPrefix,
         executable = resolved,
     }
 end
@@ -626,6 +629,9 @@ function detect.find_all()
             -- EnvKeys needs the keg root to find libexec/bin/python3 in either case.
             if source == "brew" then
                 found.prefix = found.prefix:match("^(.-/Cellar/python@%d+%.%d+/[^/]+)") or found.prefix
+            elseif source == "uv" and found.realPrefix ~= "" then
+                -- uv moves the minor link on upgrade. Keep the patch we just queried.
+                found.prefix = found.realPrefix
             end
             local name = python_version.name(found.version, source)
             if python_version.is_valid_name(name) and not names[name] then

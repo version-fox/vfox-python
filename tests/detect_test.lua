@@ -144,11 +144,25 @@ files["/opt/graalpy-24.2.0/bin/python3"] = true
 files["/opt/graalpy-community-24.2.0/bin/python3"] = true
 files["/opt/graalpy3.13-25.5.5/bin/python3"] = true
 
+-- The minor link sorts before the patch. Both executables report the same
+-- version, but only the patch directory survives a later uv upgrade unchanged.
+local minor = uv .. "/cpython-3.13-linux-x86_64-gnu"
+local patch = uv .. "/cpython-3.13.1-linux-x86_64-gnu"
+local alias = minor .. "/bin/python3"
+outputs[alias] = install(alias, "3.13.1", minor, minor, patch .. "/bin/python3.13")
+table.insert(outputs[alias], "REAL_PREFIX_HEX=" .. hex(patch))
 listings[uv] = {
+    "cpython-3.13-linux-x86_64-gnu",
     "cpython-3.13.1-linux-x86_64-gnu",
     "cpython-3.14.0a4-linux-x86_64-gnu",
     "pypy3.10-7.3.15-linux-x86_64-gnu",
 }
+-- Resolving a link must not make a vfox installation eligible again.
+local loop = uv .. "/cpython-3.15-linux-x86_64-gnu"
+local bridge = loop .. "/bin/python3"
+outputs[bridge] = install(bridge, "3.15.3", loop, loop, managed .. "/bin/python3")
+table.insert(outputs[bridge], "REAL_PREFIX_HEX=" .. hex(managed))
+table.insert(listings[uv], "cpython-3.15-linux-x86_64-gnu")
 local pypy = uv .. "/pypy3.10-7.3.15-linux-x86_64-gnu/bin/python3"
 files[pypy] = true
 outputs[pypy] = output("3.10.14", uv .. "/pypy3.10-7.3.15-linux-x86_64-gnu", nil, pypy)
@@ -218,7 +232,7 @@ end
 assert(by_version["3.12.3-system"].path == "/usr", by_version["3.12.3-system"].path)
 assert(by_version["3.12.3-system"].note == "system package manager")
 assert(by_version["3.12.3-local"].path == "/usr/local", by_version["3.12.3-local"].path)
-assert(by_version["3.13.1-uv"].path == uv .. "/cpython-3.13.1-linux-x86_64-gnu")
+assert(by_version["3.13.1-uv"].path == patch, by_version["3.13.1-uv"].path)
 assert(by_version["3.14.0a4t-uv"].path == uv .. "/cpython-3.14.0a4-linux-x86_64-gnu")
 assert(by_version["3.11.9-pyenv"].path == "/home/test/.pyenv/versions/3.11.9")
 assert(by_version["3.10.14-conda"].path == "/opt/conda")
@@ -306,6 +320,7 @@ end
 files[legacyHome .. "/."] = true
 files[modernHome .. "/."] = true
 local both = offered()
+assert(not both[loop], "A uv alias to the vfox cache must be filtered")
 assert(not both[managed], "The legacy root takes precedence when both homes exist")
 assert(not both[modernManaged], "The modern root cache must always be filtered")
 assert(both[customManaged], "An unconfigured custom directory is not vfox-managed")
