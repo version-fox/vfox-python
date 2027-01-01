@@ -4,14 +4,15 @@
 
 ## Unreleased
 
+- When uv moves its minor version link on upgrade, a Python newly linked with
+  `vfox link --detect python` keeps running the patch version in its name.
+  This also applies to custom directories set with `UV_PYTHON_INSTALL_DIR`.
 - On Windows, `vfox link --detect python` now finds installed Python interpreters.
 - vfox now selects the Python version specified in `.python-version` even when
   PowerShell writes the file with a UTF-8 or UTF-16 byte order mark (BOM).
 - `vfox link --detect python` finds versioned Homebrew formulas such as
   `python@3.13` on macOS and Linux. Selecting one puts its `python3` on
   `PATH` even when Homebrew keeps it in `libexec/bin`.
-- When uv moves its minor version link on upgrade, a Python newly linked with
-  `vfox link --detect python` keeps running the patch version in its name.
 - Detect no longer offers a Python under `~/.version-fox/cache` as an external installation.
 - On Windows, a uv-build install now has `python3.exe`, `python312.exe` and
   `python3.12.exe` (for 3.12) and the matching `pythonw` names, so `python3` runs the

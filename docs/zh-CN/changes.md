@@ -4,14 +4,15 @@
 
 ## 未发布
 
+- 用 `vfox link --detect python` 新链接的 uv 解释器会保留名称中的补丁版本。
+  即使 uv 升级后移动了次版本链接，原来的选择也不会跟着变。
+  用 `UV_PYTHON_INSTALL_DIR` 自定义安装目录时也一样。
 - 在 Windows 上，`vfox link --detect python` 现在能找到已安装的 Python 解释器。
 - 即使 PowerShell 写入的 `.python-version` 文件带有 UTF-8 或 UTF-16 字节顺序标记（BOM），
   vfox 现在也能选中其中指定的 Python 版本。
 - 在 macOS 和 Linux 上，`vfox link --detect python` 现在能找到 `python@3.13` 等
   带版本号的 Homebrew 配方。切换版本时，即使 Homebrew 将 `python3` 放在
   `libexec/bin` 下，也会将其所在目录加入 `PATH`。
-- 用 `vfox link --detect python` 新链接的 uv 解释器会保留名称中的补丁版本。
-  即使 uv 升级后移动了次版本链接，原来的选择也不会跟着变。
 - Detect 不再将 `~/.version-fox/cache` 下的 Python 作为外部安装提供。
 - Windows 上，uv-build 安装现在带有 `python3.exe`、`python312.exe` 和 `python3.12.exe`（以 3.12 为例），
   以及对应的 `pythonw` 名称，因此 `python3` 运行的就是所选版本。

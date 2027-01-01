@@ -194,6 +194,7 @@ local function handle(lines)
     }
 end
 
+local uvProbe
 io.popen = function(command, mode)
     local directory = command:match("^ls %-1 '(.*)' 2>/dev/null$")
     if directory then
@@ -204,6 +205,9 @@ io.popen = function(command, mode)
     end
     local executable = command:match("^'([^']*)' %-E %-s %-c ")
     if executable then
+        if executable == alias then
+            uvProbe = command:gsub("'\\''", "'")
+        end
         return handle(outputs[executable] or {})
     end
     return handle({})
@@ -232,6 +236,9 @@ end
 assert(by_version["3.12.3-system"].path == "/usr", by_version["3.12.3-system"].path)
 assert(by_version["3.12.3-system"].note == "system package manager")
 assert(by_version["3.12.3-local"].path == "/usr/local", by_version["3.12.3-local"].path)
+-- Check the probe as well as the mocked response. The emit must be at
+-- top level, not inside the former Homebrew-only condition.
+assert(uvProbe and uvProbe:find([[\nemit('REAL_PREFIX', os.path.realpath(sys.prefix))]], 1, true), "uv probe")
 assert(by_version["3.13.1-uv"].path == patch, by_version["3.13.1-uv"].path)
 assert(by_version["3.14.0a4t-uv"].path == uv .. "/cpython-3.14.0a4-linux-x86_64-gnu")
 assert(by_version["3.11.9-pyenv"].path == "/home/test/.pyenv/versions/3.11.9")
@@ -331,6 +338,19 @@ overrides.VFOX_HOME = false
 files[legacyHome .. "/."] = nil
 local modern = offered()
 assert(not modern[modernManaged], "The modern home fallback must filter its cache")
+-- A custom uv root under /opt gets the opt suffix, but the minor link moves just the same.
+local custom = "/opt/pythons"
+local floating = custom .. "/cpython-3.10-linux-x86_64-gnu"
+local fixed = custom .. "/cpython-3.10.16-linux-x86_64-gnu"
+local python = floating .. "/bin/python3"
+overrides.UV_PYTHON_INSTALL_DIR = custom
+listings[custom] = { "cpython-3.10-linux-x86_64-gnu" }
+outputs[python] = install(python, "3.10.16", floating, floating, fixed .. "/bin/python3.10")
+table.insert(outputs[python], "REAL_PREFIX_HEX=" .. hex(fixed))
+local underOpt = offered()
+assert(underOpt[fixed] and not underOpt[floating], "pin the patch under UV_PYTHON_INSTALL_DIR")
+overrides.UV_PYTHON_INSTALL_DIR = nil
+
 overrides.HOME = ""
 overrides.USERPROFILE = ""
 files[".version-fox/."] = true
@@ -347,10 +367,17 @@ listings[brew .. "/opt"] = { "python@3.13", "python@3.13-tools", "python@3.9", "
 outputs[shim] = install(shim, "3.13.18", keg, keg, keg .. "/bin/python3.13")
 local other = brew .. "/opt/python@3.13-tools/libexec/bin/python3"
 outputs[other] = install(other, "3.8.1", brew .. "/Cellar/unrelated")
+-- A pyenv link to the same keg must keep its own prefix and source.
+local pyenv = "/home/test/.pyenv/versions/3.13.18"
+local pyenvPython = pyenv .. "/bin/python3"
+table.insert(listings["/home/test/.pyenv/versions"], "3.13.18")
+outputs[pyenvPython] = install(pyenvPython, "3.13.18", pyenv, pyenv, keg .. "/bin/python3.13")
+table.insert(outputs[pyenvPython], "REAL_PREFIX_HEX=" .. hex(keg))
 local linked = {}
 for _, item in ipairs(plugin:Detect({})) do
     linked[item.version] = item.path
 end
+assert(linked["3.13.18-pyenv"] == pyenv, "keep a pyenv prefix that resolves to a keg")
 assert(linked["3.13.18-brew"] == keg, "link the installed keg, not the floating opt symlink")
 assert(not linked["3.8.1-brew"], "an unrelated formula must not be probed")
 

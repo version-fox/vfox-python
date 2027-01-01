@@ -625,13 +625,14 @@ function detect.find_all()
         local ok, found = pcall(query, candidate.executable)
         if ok and found then
             local source = source_for(found.prefix, candidate.source)
-            -- A Homebrew Python can report its framework directly or through opt.
-            -- EnvKeys needs the keg root to find libexec/bin/python3 in either case.
-            if source == "brew" then
-                found.prefix = found.prefix:match("^(.-/Cellar/python@%d+%.%d+/[^/]+)") or found.prefix
-            elseif source == "uv" and found.realPrefix ~= "" then
-                -- uv moves the minor link on upgrade. Keep the patch we just queried.
+            -- A custom uv root can have a different suffix (e.g. opt for /opt/pythons).
+            -- The minor link still moves on upgrade, so keep the patch we just queried.
+            if (source == "uv" or candidate.source == "uv") and found.realPrefix ~= "" then
                 found.prefix = found.realPrefix
+            elseif source == "brew" then
+                -- A Homebrew Python can report its framework directly or through opt.
+                -- EnvKeys needs the keg root to find libexec/bin/python3 in either case.
+                found.prefix = found.prefix:match("^(.-/Cellar/python@%d+%.%d+/[^/]+)") or found.prefix
             end
             local name = python_version.name(found.version, source)
             if python_version.is_valid_name(name) and not names[name] then
