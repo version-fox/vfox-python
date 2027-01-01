@@ -14,7 +14,7 @@
 | `linux/e2e_test.go` | `TestNativeE2E`：源码构建、镜像、uv-build、GraalPy、`vfox link --detect`、`.python-version` |
 | `linux/container_test.go` | `TestContainerE2E`：一个没有构建包的 Ubuntu 24.04 容器跑默认安装，每个 GraalPy 版本各一个容器 |
 | `linux/Dockerfile` | Ubuntu 24.04，只装 `ca-certificates`、`curl`、`tar`、`xz-utils` 和 `zip`，另装 vfox 1.1.0（`/usr/local/bin/vfox`）；没有编译器，也没有 `-dev` 包 |
-| `windows/e2e_test.go` | `TestNativeE2E`：python.org EXE 安装包、镜像、uv-build、带启动器注册的 GraalPy、`.python-version` |
+| `windows/e2e_test.go` | `TestNativeE2E`：python.org EXE 安装包、镜像、uv-build、带启动器注册的 GraalPy、`vfox link --detect`、`.python-version` |
 | `windows/container_test.go` | `TestContainerE2E`：由 docker 命令行驱动的 Server Core 容器，装有 PowerShell 7、Visual C++ 运行时和 vfox，跑 GraalPy |
 | `windows/Dockerfile`、`windows/bootstrap-tools.ps1` | 准备 Server Core 镜像：PowerShell 7、Visual C++ 运行时和 vfox |
 
@@ -42,6 +42,7 @@ Linux，在容器里：
 
 Windows，在 runner 上：
 
+- `link`：在安装前通过 Windows PowerShell 检测 PATH 上已有的 CPython，并用 `vfox list` 确认已链接。
 - `installer`：CPython 3.12.2，下载地址是 EXE：`python-3.12.2-amd64.exe`。
 - `MSI installer`：CPython 3.4.4，python.org 只发布了它的 MSI。下载地址是 `python-3.4.4.amd64.msi`，`python3` 会解析到插件创建的别名。子测试需要 `System32` 里有 `msvcr100.dll`：设置了 `CI=true`（GitHub Actions 会设置）且缺少该 DLL 时，子测试安装 Visual C++ 2010 x64 运行库；其他环境下则跳过，并给出原因。安装步骤见 [平台](platforms.md#windows)。
 - `mirror`、`uv-build`、`graalpy`、`python-version`：和 Linux 一样。`uv-build` 子测试还会检查

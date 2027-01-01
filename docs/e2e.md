@@ -15,7 +15,7 @@ in Docker containers. `.github/workflows/e2e.yml` only installs Go and runs
 | `linux/e2e_test.go` | `TestNativeE2E`: source build, mirror, uv-build, GraalPy, `vfox link --detect`, `.python-version` |
 | `linux/container_test.go` | `TestContainerE2E`: a bare Ubuntu 24.04 container for the default install, and one for each GraalPy release |
 | `linux/Dockerfile` | Ubuntu 24.04 with `ca-certificates`, `curl`, `tar`, `xz-utils` and `zip`, plus vfox 1.1.0 at `/usr/local/bin/vfox`; no compiler and no `-dev` packages |
-| `windows/e2e_test.go` | `TestNativeE2E`: python.org EXE installer, mirror, uv-build, GraalPy with launcher registration, `.python-version` |
+| `windows/e2e_test.go` | `TestNativeE2E`: python.org EXE installer, mirror, uv-build, GraalPy with launcher registration, `vfox link --detect`, `.python-version` |
 | `windows/container_test.go` | `TestContainerE2E`: a Server Core container, driven by the docker CLI, with PowerShell 7, the Visual C++ runtime and vfox, GraalPy |
 | `windows/Dockerfile`, `windows/bootstrap-tools.ps1` | provision the Server Core image: PowerShell 7, the Visual C++ runtime and vfox |
 
@@ -40,6 +40,7 @@ Linux, in containers:
 
 Windows, on the runner:
 
+- `link`: before any install, the Windows PowerShell probe detects the existing CPython on PATH, and `vfox list` shows a linked version.
 - `installer`: CPython 3.12.2, and the download URL is the EXE, `python-3.12.2-amd64.exe`.
 - `MSI installer`: CPython 3.4.4, which python.org publishes only as an MSI. The download URL is `python-3.4.4.amd64.msi`, and `python3` resolves to the alias the plugin creates. The subtest needs `msvcr100.dll` in `System32`: when `CI=true` (set by GitHub Actions) and the DLL is missing, it installs the Visual C++ 2010 x64 redistributable; anywhere else it skips with that reason.
 - `mirror`, `uv-build`, `graalpy`, `python-version`: as on Linux. The `uv-build` subtest also checks that `python3` resolves to the same directory as `python`. The GraalPy subtest finds its entry in `py -0p`, because launcher registration is on by default.

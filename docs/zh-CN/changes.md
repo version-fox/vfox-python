@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- 在 Windows 上，`vfox link --detect python` 现在能找到已安装的 Python 解释器。
 - 即使 PowerShell 写入的 `.python-version` 文件带有 UTF-8 或 UTF-16 字节顺序标记（BOM），
   vfox 现在也能选中其中指定的 Python 版本。
 - 在 macOS 和 Linux 上，`vfox link --detect python` 现在能找到 `python@3.13` 等

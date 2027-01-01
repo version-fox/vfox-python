@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/version-fox/vfox-python/tests/e2e/common"
@@ -29,7 +30,7 @@ const pwshPrelude = "$ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorAc
 
 // TestNativeE2E runs the Windows scenarios on the GitHub runner itself: the
 // python.org EXE installer, the mirror, uv-build, GraalPy registered with the
-// Python launcher by default, and `.python-version`.
+// Python launcher by default, detection of installed Python, and `.python-version`.
 func TestNativeE2E(t *testing.T) {
 	repoRoot := common.RepoRoot(t)
 	home := t.TempDir()
@@ -52,6 +53,18 @@ func TestNativeE2E(t *testing.T) {
 	// uvVersion is the CPython that the uv-build subtest installs. The
 	// .python-version subtest asks for it, so it runs after uv-build.
 	var uvVersion string
+
+	t.Run("link", func(t *testing.T) {
+		// Run before any install so only an existing, unmanaged Python can pass.
+		version := strings.TrimSpace(run(t, nil, `python -E -s -c "import platform; print(platform.python_version())"`))
+		output := run(t, nil, "vfox link --detect python -y")
+		common.RequireContains(t, output, "python@"+version+"-", "detect Python on PATH")
+		if strings.Contains(output, "SyntaxError") {
+			t.Fatalf("Python rejected the detection probe:\n%s", output)
+		}
+		list := run(t, nil, "vfox list python")
+		common.RequireContains(t, list, "(linked", "vfox list linked version")
+	})
 
 	t.Run("installer", func(t *testing.T) {
 		output := run(t, nil, `

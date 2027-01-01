@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- On Windows, `vfox link --detect python` now finds installed Python interpreters.
 - vfox now selects the Python version specified in `.python-version` even when
   PowerShell writes the file with a UTF-8 or UTF-16 byte order mark (BOM).
 - `vfox link --detect python` finds versioned Homebrew formulas such as

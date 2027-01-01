@@ -267,7 +267,9 @@ end
 -- installation directory survives every console code page and pipe encoding.
 -- The program is one line (exec with escaped newlines) because a Windows
 -- argument must not carry a control character into windows_command.
-local QUERY = 'exec("'
+-- Use triple single quotes: Windows PowerShell 5.1 drops embedded double
+-- quotes when it builds the native Python command line.
+local QUERY = "exec('''"
     .. table.concat({
         "import binascii, os, platform, sys",
         "def emit(name, value):",
@@ -293,7 +295,7 @@ local QUERY = 'exec("'
         "executable = sys.executable or ''",
         "emit('EXECUTABLE', os.path.realpath(executable) if executable else '')",
     }, "\\n")
-    .. '")'
+    .. "''')"
 
 --- Names a GraalPy installation the way the plugin installs it. 24.x keeps the
 --- short graalpy-<release> form; 25.1 and later add the Python language
