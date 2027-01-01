@@ -349,6 +349,28 @@ outputs[python] = install(python, "3.10.16", floating, floating, fixed .. "/bin/
 table.insert(outputs[python], "REAL_PREFIX_HEX=" .. hex(fixed))
 local underOpt = offered()
 assert(underOpt[fixed] and not underOpt[floating], "pin the patch under UV_PYTHON_INSTALL_DIR")
+
+-- With uv python install --default the commands on PATH are outside uv's install root.
+-- Only the reported prefix identifies their source, even without a directory listing.
+local team = "/home/test/team-pythons"
+local bin = "/home/test/.local/bin"
+local minorPrefix = team .. "/cpython-3.12-linux-x86_64-gnu"
+local patchPrefix = team .. "/cpython-3.12.9-linux-x86_64-gnu"
+local default = bin .. "/python3"
+outputs[default] = install(default, "3.12.9", minorPrefix, minorPrefix, patchPrefix .. "/bin/python3.12")
+table.insert(outputs[default], "REAL_PREFIX_HEX=" .. hex(patchPrefix))
+local neighbor = team .. "-old"
+outputs[bin .. "/python"] = install(bin .. "/python", "3.11.4", neighbor)
+overrides.UV_PYTHON_INSTALL_DIR = team
+overrides.PATH = bin
+local fromPath = {}
+for _, item in ipairs(plugin:Detect({})) do
+    fromPath[item.version] = item.path
+end
+assert(fromPath["3.12.9-uv"] == patchPrefix, "pin a uv Python found on PATH")
+assert(not fromPath["3.12.9-system"], "do not offer the minor link again as a system Python")
+assert(fromPath["3.11.4-system"] == neighbor, "a sibling is outside the uv root")
+overrides.PATH = testPath
 overrides.UV_PYTHON_INSTALL_DIR = nil
 
 overrides.HOME = ""

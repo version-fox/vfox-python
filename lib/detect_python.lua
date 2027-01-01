@@ -491,11 +491,11 @@ local function add_root(roots, path, source, kind, pattern)
     }
 end
 
-local function known_roots()
+local function known_roots(uvRoot)
     local roots = {}
     local home = home_dir()
 
-    add_root(roots, uv_python_dir(), "uv", "children")
+    add_root(roots, uvRoot, "uv", "children")
     add_root(roots, join(env_or("PYENV_ROOT", join(home, ".pyenv")), "versions"), "pyenv", "children")
     add_root(roots, join(env_or("ASDF_DATA_DIR", join(home, ".asdf")), "installs/python"), "asdf", "children")
     -- Oracle's standalone GraalPy zips are commonly unpacked directly under
@@ -590,9 +590,9 @@ local function py_launcher_candidates(candidates, seen)
     end
 end
 
-local function collect_candidates()
+local function collect_candidates(uvRoot)
     local candidates, seen = {}, {}
-    for _, root in ipairs(known_roots()) do
+    for _, root in ipairs(known_roots(uvRoot)) do
         if root.kind == "prefix" then
             add_executable(candidates, seen, executable_in(root.path), root.source)
         else
@@ -621,13 +621,17 @@ end
 --- vfox drops a name that is already taken and links the rest.
 function detect.find_all()
     local results, names = {}, {}
-    for _, candidate in ipairs(collect_candidates()) do
+    local uvRoot = uv_python_dir()
+    for _, candidate in ipairs(collect_candidates(uvRoot)) do
         local ok, found = pcall(query, candidate.executable)
         if ok and found then
-            local source = source_for(found.prefix, candidate.source)
+            -- Commands on PATH (uv python install --default) and the py launcher
+            -- have no source hint. Their prefix can still be inside a custom uv root.
+            local hint = path_under(found.prefix, uvRoot) and "uv" or candidate.source
+            local source = source_for(found.prefix, hint)
             -- A custom uv root can have a different suffix (e.g. opt for /opt/pythons).
             -- The minor link still moves on upgrade, so keep the patch we just queried.
-            if (source == "uv" or candidate.source == "uv") and found.realPrefix ~= "" then
+            if (source == "uv" or hint == "uv") and found.realPrefix ~= "" then
                 found.prefix = found.realPrefix
             elseif source == "brew" then
                 -- A Homebrew Python can report its framework directly or through opt.
