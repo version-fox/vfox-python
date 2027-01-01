@@ -289,8 +289,7 @@ local QUERY = "exec('''"
         "        pass",
         "print('ABIFLAGS=' + getattr(sys, 'abiflags', ''))",
         "emit('PREFIX', sys.prefix)",
-        "if '/opt/python@' in sys.prefix:",
-        "    emit('REAL_PREFIX', os.path.realpath(sys.prefix))",
+        "emit('REAL_PREFIX', os.path.realpath(sys.prefix))",
         "emit('BASE_PREFIX', getattr(sys, 'base_prefix', sys.prefix))",
         "executable = sys.executable or ''",
         "emit('EXECUTABLE', os.path.realpath(executable) if executable else '')",
@@ -367,16 +366,20 @@ local function query(executable)
     end
     -- A Homebrew opt symlink can point to a different version after an upgrade.
     local realPrefix = decode_hex(fields.REAL_PREFIX_HEX)
-    if realPrefix:match("/Cellar/python@%d+%.%d+/") then
+    if prefix:find("/opt/python@", 1, true) and realPrefix:match("/Cellar/python@%d+%.%d+/") then
         prefix = realPrefix
     end
     if is_vfox_path(prefix) then
+        return nil
+    end
+    if realPrefix ~= "" and realPrefix ~= prefix and (is_root(realPrefix) or is_vfox_path(realPrefix)) then
         return nil
     end
 
     return {
         version = version,
         prefix = prefix,
+        realPrefix = realPrefix,
         executable = resolved,
     }
 end
@@ -488,11 +491,11 @@ local function add_root(roots, path, source, kind, pattern)
     }
 end
 
-local function known_roots()
+local function known_roots(uvRoot)
     local roots = {}
     local home = home_dir()
 
-    add_root(roots, uv_python_dir(), "uv", "children")
+    add_root(roots, uvRoot, "uv", "children")
     add_root(roots, join(env_or("PYENV_ROOT", join(home, ".pyenv")), "versions"), "pyenv", "children")
     add_root(roots, join(env_or("ASDF_DATA_DIR", join(home, ".asdf")), "installs/python"), "asdf", "children")
     -- Oracle's standalone GraalPy zips are commonly unpacked directly under
@@ -587,9 +590,9 @@ local function py_launcher_candidates(candidates, seen)
     end
 end
 
-local function collect_candidates()
+local function collect_candidates(uvRoot)
     local candidates, seen = {}, {}
-    for _, root in ipairs(known_roots()) do
+    for _, root in ipairs(known_roots(uvRoot)) do
         if root.kind == "prefix" then
             add_executable(candidates, seen, executable_in(root.path), root.source)
         else
@@ -618,13 +621,21 @@ end
 --- vfox drops a name that is already taken and links the rest.
 function detect.find_all()
     local results, names = {}, {}
-    for _, candidate in ipairs(collect_candidates()) do
+    local uvRoot = uv_python_dir()
+    for _, candidate in ipairs(collect_candidates(uvRoot)) do
         local ok, found = pcall(query, candidate.executable)
         if ok and found then
-            local source = source_for(found.prefix, candidate.source)
-            -- A Homebrew Python can report its framework directly or through opt.
-            -- EnvKeys needs the keg root to find libexec/bin/python3 in either case.
-            if source == "brew" then
+            -- Commands on PATH (uv python install --default) and the py launcher
+            -- have no source hint. Their prefix can still be inside a custom uv root.
+            local hint = path_under(found.prefix, uvRoot) and "uv" or candidate.source
+            local source = source_for(found.prefix, hint)
+            -- A custom uv root can have a different suffix (e.g. opt for /opt/pythons).
+            -- The minor link still moves on upgrade, so keep the patch we just queried.
+            if (source == "uv" or hint == "uv") and found.realPrefix ~= "" then
+                found.prefix = found.realPrefix
+            elseif source == "brew" then
+                -- A Homebrew Python can report its framework directly or through opt.
+                -- EnvKeys needs the keg root to find libexec/bin/python3 in either case.
                 found.prefix = found.prefix:match("^(.-/Cellar/python@%d+%.%d+/[^/]+)") or found.prefix
             end
             local name = python_version.name(found.version, source)

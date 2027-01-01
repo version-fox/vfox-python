@@ -4,6 +4,9 @@
 
 ## 未发布
 
+- 用 `vfox link --detect python` 新链接的 uv 解释器会保留名称中的补丁版本。
+  即使 uv 升级后移动了次版本链接，原来的选择也不会跟着变。
+  用 `UV_PYTHON_INSTALL_DIR` 自定义安装目录时也一样。
 - 在 Windows 上，`vfox link --detect python` 现在能找到已安装的 Python 解释器。
 - 即使 PowerShell 写入的 `.python-version` 文件带有 UTF-8 或 UTF-16 字节顺序标记（BOM），
   vfox 现在也能选中其中指定的 Python 版本。

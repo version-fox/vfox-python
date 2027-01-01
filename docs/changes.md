@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- When uv moves its minor version link on upgrade, a Python newly linked with
+  `vfox link --detect python` keeps running the patch version in its name.
+  This also applies to custom directories set with `UV_PYTHON_INSTALL_DIR`.
 - On Windows, `vfox link --detect python` now finds installed Python interpreters.
 - vfox now selects the Python version specified in `.python-version` even when
   PowerShell writes the file with a UTF-8 or UTF-16 byte order mark (BOM).

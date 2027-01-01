@@ -150,6 +150,11 @@ vfox link --detect python
 # 3.13.1-uv  ~/.local/share/uv/python/cpython-3.13.1-linux-x86_64-gnu
 ```
 
+**Unreleased.** uv also keeps a link for the minor version. For example,
+`cpython-3.13-linux-x86_64-gnu` can move to a newer patch. When you link
+`3.13.1-uv`, vfox records the `cpython-3.13.1-linux-x86_64-gnu` directory
+so that selecting it still runs 3.13.1 after an upgrade.
+
 The installation stays uv's. vfox links it, selects it like any other version,
 and removes only the link on uninstall. See [link.md](link.md).
 

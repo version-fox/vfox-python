@@ -144,11 +144,25 @@ files["/opt/graalpy-24.2.0/bin/python3"] = true
 files["/opt/graalpy-community-24.2.0/bin/python3"] = true
 files["/opt/graalpy3.13-25.5.5/bin/python3"] = true
 
+-- The minor link sorts before the patch. Both executables report the same
+-- version, but only the patch directory survives a later uv upgrade unchanged.
+local minor = uv .. "/cpython-3.13-linux-x86_64-gnu"
+local patch = uv .. "/cpython-3.13.1-linux-x86_64-gnu"
+local alias = minor .. "/bin/python3"
+outputs[alias] = install(alias, "3.13.1", minor, minor, patch .. "/bin/python3.13")
+table.insert(outputs[alias], "REAL_PREFIX_HEX=" .. hex(patch))
 listings[uv] = {
+    "cpython-3.13-linux-x86_64-gnu",
     "cpython-3.13.1-linux-x86_64-gnu",
     "cpython-3.14.0a4-linux-x86_64-gnu",
     "pypy3.10-7.3.15-linux-x86_64-gnu",
 }
+-- Resolving a link must not make a vfox installation eligible again.
+local loop = uv .. "/cpython-3.15-linux-x86_64-gnu"
+local bridge = loop .. "/bin/python3"
+outputs[bridge] = install(bridge, "3.15.3", loop, loop, managed .. "/bin/python3")
+table.insert(outputs[bridge], "REAL_PREFIX_HEX=" .. hex(managed))
+table.insert(listings[uv], "cpython-3.15-linux-x86_64-gnu")
 local pypy = uv .. "/pypy3.10-7.3.15-linux-x86_64-gnu/bin/python3"
 files[pypy] = true
 outputs[pypy] = output("3.10.14", uv .. "/pypy3.10-7.3.15-linux-x86_64-gnu", nil, pypy)
@@ -180,6 +194,7 @@ local function handle(lines)
     }
 end
 
+local uvProbe
 io.popen = function(command, mode)
     local directory = command:match("^ls %-1 '(.*)' 2>/dev/null$")
     if directory then
@@ -190,6 +205,9 @@ io.popen = function(command, mode)
     end
     local executable = command:match("^'([^']*)' %-E %-s %-c ")
     if executable then
+        if executable == alias then
+            uvProbe = command:gsub("'\\''", "'")
+        end
         return handle(outputs[executable] or {})
     end
     return handle({})
@@ -218,7 +236,10 @@ end
 assert(by_version["3.12.3-system"].path == "/usr", by_version["3.12.3-system"].path)
 assert(by_version["3.12.3-system"].note == "system package manager")
 assert(by_version["3.12.3-local"].path == "/usr/local", by_version["3.12.3-local"].path)
-assert(by_version["3.13.1-uv"].path == uv .. "/cpython-3.13.1-linux-x86_64-gnu")
+-- Check the probe as well as the mocked response. The emit must be at
+-- top level, not inside the former Homebrew-only condition.
+assert(uvProbe and uvProbe:find([[\nemit('REAL_PREFIX', os.path.realpath(sys.prefix))]], 1, true), "uv probe")
+assert(by_version["3.13.1-uv"].path == patch, by_version["3.13.1-uv"].path)
 assert(by_version["3.14.0a4t-uv"].path == uv .. "/cpython-3.14.0a4-linux-x86_64-gnu")
 assert(by_version["3.11.9-pyenv"].path == "/home/test/.pyenv/versions/3.11.9")
 assert(by_version["3.10.14-conda"].path == "/opt/conda")
@@ -306,6 +327,7 @@ end
 files[legacyHome .. "/."] = true
 files[modernHome .. "/."] = true
 local both = offered()
+assert(not both[loop], "A uv alias to the vfox cache must be filtered")
 assert(not both[managed], "The legacy root takes precedence when both homes exist")
 assert(not both[modernManaged], "The modern root cache must always be filtered")
 assert(both[customManaged], "An unconfigured custom directory is not vfox-managed")
@@ -316,6 +338,41 @@ overrides.VFOX_HOME = false
 files[legacyHome .. "/."] = nil
 local modern = offered()
 assert(not modern[modernManaged], "The modern home fallback must filter its cache")
+-- A custom uv root under /opt gets the opt suffix, but the minor link moves just the same.
+local custom = "/opt/pythons"
+local floating = custom .. "/cpython-3.10-linux-x86_64-gnu"
+local fixed = custom .. "/cpython-3.10.16-linux-x86_64-gnu"
+local python = floating .. "/bin/python3"
+overrides.UV_PYTHON_INSTALL_DIR = custom
+listings[custom] = { "cpython-3.10-linux-x86_64-gnu" }
+outputs[python] = install(python, "3.10.16", floating, floating, fixed .. "/bin/python3.10")
+table.insert(outputs[python], "REAL_PREFIX_HEX=" .. hex(fixed))
+local underOpt = offered()
+assert(underOpt[fixed] and not underOpt[floating], "pin the patch under UV_PYTHON_INSTALL_DIR")
+
+-- With uv python install --default the commands on PATH are outside uv's install root.
+-- Only the reported prefix identifies their source, even without a directory listing.
+local team = "/home/test/team-pythons"
+local bin = "/home/test/.local/bin"
+local minorPrefix = team .. "/cpython-3.12-linux-x86_64-gnu"
+local patchPrefix = team .. "/cpython-3.12.9-linux-x86_64-gnu"
+local default = bin .. "/python3"
+outputs[default] = install(default, "3.12.9", minorPrefix, minorPrefix, patchPrefix .. "/bin/python3.12")
+table.insert(outputs[default], "REAL_PREFIX_HEX=" .. hex(patchPrefix))
+local neighbor = team .. "-old"
+outputs[bin .. "/python"] = install(bin .. "/python", "3.11.4", neighbor)
+overrides.UV_PYTHON_INSTALL_DIR = team
+overrides.PATH = bin
+local fromPath = {}
+for _, item in ipairs(plugin:Detect({})) do
+    fromPath[item.version] = item.path
+end
+assert(fromPath["3.12.9-uv"] == patchPrefix, "pin a uv Python found on PATH")
+assert(not fromPath["3.12.9-system"], "do not offer the minor link again as a system Python")
+assert(fromPath["3.11.4-system"] == neighbor, "a sibling is outside the uv root")
+overrides.PATH = testPath
+overrides.UV_PYTHON_INSTALL_DIR = nil
+
 overrides.HOME = ""
 overrides.USERPROFILE = ""
 files[".version-fox/."] = true
@@ -332,10 +389,17 @@ listings[brew .. "/opt"] = { "python@3.13", "python@3.13-tools", "python@3.9", "
 outputs[shim] = install(shim, "3.13.18", keg, keg, keg .. "/bin/python3.13")
 local other = brew .. "/opt/python@3.13-tools/libexec/bin/python3"
 outputs[other] = install(other, "3.8.1", brew .. "/Cellar/unrelated")
+-- A pyenv link to the same keg must keep its own prefix and source.
+local pyenv = "/home/test/.pyenv/versions/3.13.18"
+local pyenvPython = pyenv .. "/bin/python3"
+table.insert(listings["/home/test/.pyenv/versions"], "3.13.18")
+outputs[pyenvPython] = install(pyenvPython, "3.13.18", pyenv, pyenv, keg .. "/bin/python3.13")
+table.insert(outputs[pyenvPython], "REAL_PREFIX_HEX=" .. hex(keg))
 local linked = {}
 for _, item in ipairs(plugin:Detect({})) do
     linked[item.version] = item.path
 end
+assert(linked["3.13.18-pyenv"] == pyenv, "keep a pyenv prefix that resolves to a keg")
 assert(linked["3.13.18-brew"] == keg, "link the installed keg, not the floating opt symlink")
 assert(not linked["3.8.1-brew"], "an unrelated formula must not be probed")
 
