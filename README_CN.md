@@ -143,6 +143,12 @@ export VFOX_PYTHON_MIRROR=https://mirrors.huaweicloud.com/python/
 uv-build 的下载可以走 `VFOX_PYTHON_UV_BUILD_MIRROR`。两个变量和镜像需要包含
 什么，见 [docs/zh-CN/mirror.md](docs/zh-CN/mirror.md)。
 
+## 原生头文件与库（未发布）
+
+存在 `Python.h` 时，`vfox include-path python` 会打印它所在的目录。存在 Python 链接库时，
+`vfox lib-path python` 在 Linux 和 macOS 上打印 `lib`，在 Windows 上打印 `libs`。
+GraalPy 和链接安装只报告实际存在的目录。
+
 ## 文档
 
 **使用插件**

@@ -159,6 +159,13 @@ export VFOX_PYTHON_MIRROR=https://mirrors.huaweicloud.com/python/
 uv-build downloads can go through `VFOX_PYTHON_UV_BUILD_MIRROR`. See
 [docs/mirror.md](docs/mirror.md) for both and for what a mirror must contain.
 
+## Native headers and libraries (Unreleased)
+
+`vfox include-path python` prints the directory holding `Python.h` when it
+exists. `vfox lib-path python` prints `lib` on Linux and macOS, or `libs` on
+Windows, when the Python link library is present. GraalPy and linked installs
+report only directories they actually have.
+
 ## Documentation
 
 **Using the plugin**

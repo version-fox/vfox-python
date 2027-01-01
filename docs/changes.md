@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- `vfox include-path python` and `vfox lib-path python` now report the existing header and link-library directories for CPython installs ([#109](https://github.com/version-fox/vfox-python/issues/109)).
 - vfox now selects the Python version specified in `.python-version` even when
   PowerShell writes the file with a UTF-8 or UTF-16 byte order mark (BOM).
 - `vfox link --detect python` finds versioned Homebrew formulas such as

@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- `vfox include-path python` 和 `vfox lib-path python` 现在会报告 CPython 安装中实际存在的头文件和链接库目录（[#109](https://github.com/version-fox/vfox-python/issues/109)）。
 - 即使 PowerShell 写入的 `.python-version` 文件带有 UTF-8 或 UTF-16 字节顺序标记（BOM），
   vfox 现在也能选中其中指定的 Python 版本。
 - 在 macOS 和 Linux 上，`vfox link --detect python` 现在能找到 `python@3.13` 等
