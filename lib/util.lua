@@ -472,32 +472,44 @@ function windowsInstallExe(path, url, version, filename)
         error("Failed to list installer packages: " .. tostring(listErr))
     end
     local files = {}
+    local complete = false
     local readOk, readErr = pcall(function()
         -- vfox 1.1.0's Windows io.popen handle has read/close but no lines
         -- method; read("*l") is the portable way to consume it.
         while true do
             local file, readLineErr = listing:read("*l")
+            if readLineErr ~= nil then
+                error(readLineErr)
+            end
             if file == nil then
-                if readLineErr ~= nil then
-                    error(readLineErr)
-                end
                 break
             end
-            if file:match("%.msi$") then
+            if complete then
+                error("unexpected output after listing completion")
+            end
+            if file == windowsCommand.filesComplete then
+                complete = true
+            elseif file:match("%.msi$") then
                 files[#files + 1] = file
+            else
+                error("unexpected installer package listing output")
             end
         end
     end)
-    -- GopherLua returns the process's numeric exit status from pipe close.
-    -- Close even after a read error, and reject partial results before installing.
-    local closeOk, listExitCode = pcall(function()
+    -- vfox returns a numeric exit status. mise's Lua 5.1-compatible pipe
+    -- returns true once the child is reaped, even if it failed. Both need the
+    -- final completion marker; close success alone cannot prove a full list.
+    local closeOk, listExitCode, listCloseErr = pcall(function()
         return listing:close()
     end)
     if not readOk then
         error("Failed to list installer packages: " .. tostring(readErr))
     end
-    if not closeOk or listExitCode ~= 0 then
-        error("Failed to list installer packages: " .. tostring(listExitCode))
+    if not closeOk or (listExitCode ~= 0 and listExitCode ~= true) then
+        error("Failed to list installer packages: " .. tostring(listCloseErr or listExitCode))
+    end
+    if not complete then
+        error("Failed to list installer packages: missing completion marker")
     end
     if #files == 0 then
         error("No installer MSI packages found in: " .. msiPath)

@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- On Windows, the python.org EXE installer accepts mise's boolean pipe-close result
+  as well as vfox's numeric zero. A final completion marker is required before
+  installing any MSI package, so a failed or partial listing is still rejected.
 - When uv moves its minor version link on upgrade, a Python newly linked with
   `vfox link --detect python` keeps running the patch version in its name.
   This also applies to custom directories set with `UV_PYTHON_INSTALL_DIR`.

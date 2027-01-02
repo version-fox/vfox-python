@@ -16,6 +16,7 @@ package.path = "./lib/?.lua;" .. package.path
 RUNTIME = { osType = "windows", archType = "amd64", pluginDirPath = "C:\\Plugin's & %USERNAME% ! store" }
 OS_TYPE = "windows"
 local state = { commands = {}, closeCount = 0 }
+local complete = "__VFOX_PYTHON_MSI_LIST_COMPLETE__"
 -- Answers for the installer HEAD requests, keyed by URL; other URLs are 404.
 local heads = {}
 local function reset()
@@ -140,14 +141,20 @@ os.execute = function(command)
 end
 io.popen = function(command)
     local exitCode = os.execute(command)
-    local files, i = state.files or { "core.msi", "stdlib.msi" }, 0
+    local files, i = state.files or { "core.msi", "stdlib.msi", complete }, 0
     return {
         -- vfox 1.1.0's Windows handle exposes read, not lines.
         read = function(_, format)
             assert(format == "*l", format)
             i = i + 1
-            if state.readFailure and i == 2 then
+            if state.readFailure == "raise" and i == 2 then
                 error("read failed")
+            end
+            if state.readFailure == "return" and i == 2 then
+                return nil, "read returned an error", 9
+            end
+            if state.readFailure == "after-marker" and i == #files + 1 then
+                return nil, "read failed after marker", 9
             end
             return files[i]
         end,
@@ -156,8 +163,12 @@ io.popen = function(command)
             if state.closeFailure then
                 error("close failed")
             end
-            -- GopherLua process pipes return a numeric exit status, including 0.
-            return state.listExitCode or exitCode
+            -- vfox returns a numeric exit status; mise can return true on a
+            -- failed process too. A table preserves explicitly nil/false.
+            if state.listExit then
+                return state.listExit.value, state.listExit.message
+            end
+            return exitCode
         end,
     }
 end
@@ -194,6 +205,18 @@ local function literalArguments(command)
     return values
 end
 local extractArguments = literalArguments(state.commands[2])
+local listingScript = decodeCommand(state.commands[3])
+assert(
+    listingScript:find("try { Get-ChildItem", 1, true)
+        and listingScript:find(
+            " -ErrorAction Stop | ForEach-Object { $_.Name }; Write-Output '"
+                .. complete
+                .. "' } catch { exit 1 }; exit 0",
+            1,
+            true
+        ),
+    "the marker may only follow successful enumeration"
+)
 local scratchDir = stubbedScratch
 assert(
     scratchDir:find("C:\\Users\\Runner\\AppData\\Local\\Temp\\vfox-python-", 1, true) == 1
@@ -352,20 +375,45 @@ for _, failure in ipairs({
     end)
     assert(not ok and tostring(err):find(failure[2], 1, true), tostring(err))
 end
+-- The successful list is identical under the numeric and boolean APIs.
+reset()
+state.listExit = { value = true }
+windowsInstallExe(path, "https://example.invalid/python.exe", "3.14.5", "python.exe")
+assert(state.closeCount == 1 and #state.commands >= 7, "mise's complete listing must install")
 for _, failure in ipairs({
     {
         name = "partial listing exits nonzero",
         files = { "core.msi" },
-        exitCode = 1,
+        exit = { value = 1 },
         message = "Failed to list installer packages",
     },
-    { name = "listing read failure", readFailure = true, message = "read failed" },
+    {
+        name = "mise reap does not prove completion",
+        files = { "core.msi" },
+        exit = { value = true },
+        message = "missing completion marker",
+    },
+    { name = "listing raised read failure", readFailure = "raise", message = "read failed" },
+    { name = "listing returned read failure", readFailure = "return", message = "read returned an error" },
+    { name = "read failure after marker", readFailure = "after-marker", message = "read failed after marker" },
     { name = "listing close failure", closeFailure = true, message = "close failed" },
-    { name = "no MSI packages", files = { "readme.txt" }, message = "No installer MSI packages" },
+    { name = "false close result", exit = { value = false }, message = "Failed to list installer packages" },
+    { name = "nil close result", exit = { message = "close errno" }, message = "close errno" },
+    { name = "string zero close", exit = { value = "0" }, message = "Failed to list installer packages" },
+    { name = "numeric failure with marker", exit = { value = 1 }, message = "Failed to list installer packages" },
+    { name = "numeric success missing marker", files = { "core.msi" }, message = "missing completion marker" },
+    { name = "duplicate marker", files = { "core.msi", complete, complete }, message = "unexpected output after" },
+    { name = "trailing output", files = { "core.msi", complete, "stdlib.msi" }, message = "unexpected output after" },
+    {
+        name = "non-MSI output",
+        files = { "readme.txt", complete },
+        message = "unexpected installer package listing output",
+    },
+    { name = "no MSI packages", files = { complete }, message = "No installer MSI packages" },
 }) do
     reset()
     state.files = failure.files
-    state.listExitCode = failure.exitCode
+    state.listExit = failure.exit
     state.readFailure = failure.readFailure
     state.closeFailure = failure.closeFailure
     local ok, err = pcall(windowsInstallExe, path, "https://example.invalid/python.exe", "3.14.5", "python.exe")

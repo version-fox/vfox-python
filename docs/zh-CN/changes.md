@@ -4,6 +4,9 @@
 
 ## 未发布
 
+- 在 Windows 上，python.org EXE 安装程序现在同时接受 mise 的布尔型管道关闭结果
+  和 vfox 的数字零。安装任何 MSI 包之前仍必须收到最后的完成标记，因此失败或不完整的
+  包列表会继续被拒绝。
 - 用 `vfox link --detect python` 新链接的 uv 解释器会保留名称中的补丁版本。
   即使 uv 升级后移动了次版本链接，原来的选择也不会跟着变。
   用 `UV_PYTHON_INSTALL_DIR` 自定义安装目录时也一样。
