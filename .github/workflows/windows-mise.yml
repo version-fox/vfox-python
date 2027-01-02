@@ -1,0 +1,120 @@
+# Copyright 2026 Han Li and contributors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: Windows installer compatibility
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-mise-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python-install:
+    name: CPython 3.13.7 with mise and vfox (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VFOX_PYTHON_USE_UV_BUILD: '0'
+      VFOX_PYTHON_REGISTER_PY_LAUNCHER: '0'
+      MISE_VERSION: '2026.12.22'
+      MISE_SHA256: a9686bc4b07b2cc3c8e400491ee571ab87936ce71622382e22cc5ff8a0c6afa1
+      VFOX_VERSION: '1.1.0'
+      VFOX_SHA256: 1bbec8fffddbb62de0d93030c3f6203c69680662bc65257ca4a5e611cb607d0a
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the pinned mise and vfox releases
+        id: install-tools
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($tool in @(
+              @{ Name = 'mise'; Uri = "https://github.com/jdx/mise/releases/download/v$($env:MISE_VERSION)/mise-v$($env:MISE_VERSION)-windows-x64.zip"; Sha256 = $env:MISE_SHA256 },
+              @{ Name = 'vfox'; Uri = "https://github.com/version-fox/vfox/releases/download/v$($env:VFOX_VERSION)/vfox_$($env:VFOX_VERSION)_windows_x86_64.zip"; Sha256 = $env:VFOX_SHA256 }
+          )) {
+            $archive = Join-Path $env:RUNNER_TEMP "$($tool.Name)-pinned.zip"
+            $directory = Join-Path $env:RUNNER_TEMP "$($tool.Name)-pinned"
+            Invoke-WebRequest -Uri $tool.Uri -OutFile $archive
+            if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $tool.Sha256) {
+              throw "$($tool.Name) archive checksum mismatch"
+            }
+            Expand-Archive -LiteralPath $archive -DestinationPath $directory
+            $exe = Get-ChildItem -LiteralPath $directory -Recurse -Filter "$($tool.Name).exe" -File | Select-Object -First 1
+            if (-not $exe) { throw "$($tool.Name).exe was not found in its release archive" }
+            "$($tool.Name.ToUpperInvariant())_TEST_CLI=$($exe.FullName)" >> $env:GITHUB_ENV
+          }
+      - name: Install through the linked checkout with mise
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:MISE_DATA_DIR = Join-Path $env:RUNNER_TEMP 'mise-python-test-data'
+          $env:MISE_CACHE_DIR = Join-Path $env:RUNNER_TEMP 'mise-python-test-cache'
+          $env:MISE_CONFIG_DIR = Join-Path $env:RUNNER_TEMP 'mise-python-test-config'
+          $env:MISE_STATE_DIR = Join-Path $env:RUNNER_TEMP 'mise-python-test-state'
+          $mise = $env:MISE_TEST_CLI
+          $version = (& $mise --version | Out-String).Trim()
+          if ($version -notmatch '^2026\.12\.22(?:\s|$)') { throw "unexpected mise version: $version" }
+          Write-Output $version
+
+          # The name is intentionally different from mise's built-in Python.
+          # Use an empty working directory so no local configuration selects a tool.
+          $working = Join-Path $env:RUNNER_TEMP 'mise-python-test-work'
+          New-Item -ItemType Directory -Path $working | Out-Null
+          Set-Location -LiteralPath $working
+          & $mise plugins link python-checkout $env:GITHUB_WORKSPACE
+          & $mise install python-checkout@3.13.7
+          & $mise exec python-checkout@3.13.7 -- python --version
+          $python = (& $mise exec python-checkout@3.13.7 -- python -c 'import sys; assert sys.version_info[:3] == (3, 13, 7), sys.version; print(sys.executable)' | Out-String).Trim()
+          $prefix = [IO.Path]::GetFullPath($env:MISE_DATA_DIR).TrimEnd('\') + '\'
+          if (-not [IO.Path]::GetFullPath($python).StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "python did not resolve from the isolated mise installation: $python"
+          }
+          $pip = (& $mise exec python-checkout@3.13.7 -- pip --version | Out-String).Trim()
+          Write-Output $python
+          Write-Output $pip
+          if ($pip -notmatch '\(python 3\.13\)' -or $pip.Replace('/', '\').IndexOf($prefix, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            throw "pip did not resolve from the isolated mise installation: $pip"
+          }
+      - name: Install the same checkout with vfox
+        # Run both paths even if mise reveals another compatibility failure.
+        if: ${{ !cancelled() && steps.install-tools.outcome == 'success' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:VFOX_HOME = Join-Path $env:RUNNER_TEMP 'vfox-python-test-home'
+          $vfox = $env:VFOX_TEST_CLI
+          $version = (& $vfox --version | Out-String).Trim()
+          if ($version -ne "vfox version $env:VFOX_VERSION") { throw "unexpected vfox version: $version" }
+          Write-Output $version
+          [System.IO.Directory]::CreateDirectory($env:VFOX_HOME) | Out-Null
+          $archive = Join-Path $env:RUNNER_TEMP 'python-plugin-compatibility.zip'
+          Compress-Archive -Path metadata.lua,hooks,lib -DestinationPath $archive
+          & $vfox add --source $archive
+          & $vfox install python@3.13.7
+          $root = Join-Path $env:VFOX_HOME 'cache\python\v-3.13.7\python-3.13.7'
+          $python = Join-Path $root 'python.exe'
+          if (-not (Test-Path -LiteralPath $python)) { throw "Python missing: $python" }
+          & $python -c 'import sys; assert sys.version_info[:3] == (3, 13, 7), sys.version; print(sys.executable)'
+          & $python -m pip --version

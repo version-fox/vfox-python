@@ -231,9 +231,18 @@ try {
 }; exit 0]])
 end
 
+-- Not an MSI filename: confirms the complete listing reached its final step,
+-- even when a Lua 5.1 pipe close reports only that the child was reaped.
+command.filesComplete = "__VFOX_PYTHON_MSI_LIST_COMPLETE__"
+
 function command.files(path)
     return powershell(
-        "Get-ChildItem -LiteralPath " .. literal(path) .. " -Filter '*.msi' -File | ForEach-Object { $_.Name }"
+        "try { Get-ChildItem -LiteralPath "
+            .. literal(path)
+            .. " -Filter '*.msi' -File -ErrorAction Stop | ForEach-Object { $_.Name }; "
+            .. "Write-Output '"
+            .. command.filesComplete
+            .. "' } catch { exit 1 }; exit 0"
     )
 end
 
